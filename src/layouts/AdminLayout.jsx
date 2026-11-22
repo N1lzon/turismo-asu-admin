@@ -1,116 +1,66 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
-import jahapaLogo from '../assets/jahapa-logo.png'
+import { useEffect } from 'react'
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router-dom'
+import Icon from '../components/ui/Icon'
+import jahapaMark from '../assets/jahapa-mark.png'
 import './AdminLayout.css'
 
 const navItems = [
-  {
-    to: '/',
-    end: true,
-    label: 'Inicio',
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5z" />
-        <path d="M9 21V12h6v9" />
-      </svg>
-    ),
-  },
-  {
-    to: '/lugares',
-    label: 'Lugares',
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
-        <circle cx="12" cy="9" r="2.5" />
-      </svg>
-    ),
-  },
-  {
-    to: '/rutas',
-    label: 'Rutas',
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M3 12h4l3-9 4 18 3-9h4" />
-      </svg>
-    ),
-  },
-  {
-    to: '/reportes',
-    label: 'Reportes',
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <line x1="18" y1="20" x2="18" y2="10" />
-        <line x1="12" y1="20" x2="12" y2="4" />
-        <line x1="6" y1="20" x2="6" y2="14" />
-      </svg>
-    ),
-  },
-  {
-    to: '/pruebas',
-    label: 'Pruebas',
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" />
-        <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
-      </svg>
-    ),
-  },
+  { to: '/', end: true, label: 'Inicio', icon: 'home' },
+  { to: '/lugares', label: 'Lugares', icon: 'pin' },
+  { to: '/rutas', label: 'Rutas', icon: 'route' },
+  { to: '/reportes', label: 'Reportes', icon: 'chart' },
+  { to: '/pruebas', label: 'Pruebas', icon: 'target' },
 ]
 
 export default function AdminLayout() {
-  const { logout } = useAuth()
-  const navigate = useNavigate()
+  const { pathname } = useLocation()
 
-  function handleLogout() {
-    logout()
-    navigate('/login', { replace: true })
-  }
+  useEffect(() => {
+    const current = navItems.find(i => (i.end ? pathname === i.to : pathname.startsWith(i.to)))
+    document.title = current ? `${current.label} · Jahapa Admin` : 'Jahapa — Admin'
+  }, [pathname])
 
   return (
     <div className="admin-shell">
-      <nav className="sidebar">
-        <div className="sidebar-brand">
-          <img src={jahapaLogo} alt="" className="sidebar-brand-logo" />
-          Jahapa
-        </div>
+      <a className="skip-link" href="#contenido">Saltar al contenido</a>
 
-        <ul className="nav-list">
-          {navItems.map(({ to, end, label, icon, disabled }) => (
-            <li key={to}>
-              {disabled ? (
-                <span className="nav-item nav-item--disabled">
-                  {icon}
-                  {label}
-                </span>
-              ) : (
-                <NavLink
-                  to={to}
-                  end={end}
-                  className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
-                >
-                  {icon}
+      <aside className="sidebar">
+        <Link to="/" className="sidebar-brand">
+          <img src={jahapaMark} alt="" className="sidebar-brand-logo" />
+          <span>
+            <strong>Jahapa</strong>
+            <small>Administración</small>
+          </span>
+        </Link>
+
+        <nav aria-label="Principal" className="sidebar-nav">
+          <ul className="nav-list">
+            {navItems.map(({ to, end, label, icon }) => (
+              <li key={to}>
+                <NavLink to={to} end={end} className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
+                  <Icon name={icon} />
                   {label}
                 </NavLink>
-              )}
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
         <div className="sidebar-footer">
-          <button className="logout-btn" onClick={handleLogout}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
+          <Link className="nav-item" to="/salir">
+            <Icon name="logout" />
             Cerrar sesión
-          </button>
+          </Link>
         </div>
-      </nav>
+      </aside>
 
-      <main className="main-content">
-        <Outlet />
+      <main id="contenido" className="main-content" tabIndex={-1}>
+        <div className="main-inner">
+          <Outlet />
+        </div>
       </main>
+
+      <ScrollRestoration />
     </div>
   )
 }

@@ -1,22 +1,7 @@
-import { API_URL } from './config'
+import { request } from './client'
 
-export async function fetchMetrics(token) {
-  const res = await fetch(`${API_URL}/admin/metrics`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.json()
-}
+export const fetchMetrics = (token) =>
+  request('/admin/metrics', { token })
 
-export async function updateMetrics(token, data) {
-  const res = await fetch(`${API_URL}/admin/metrics`, {
-    method: 'PUT',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(data),
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.json()
-}
+export const updateMetrics = (token, data) =>
+  request('/admin/metrics', { token, method: 'PUT', json: data })
