@@ -13,7 +13,7 @@ Panel administrativo (React + Vite) para gestionar los datos de la plataforma de
 ## Funcionalidades
 
 - **Login** — autenticación JWT (Bearer, expiración 8h)
-- **Lugares** — listado, alta, edición y eliminación de lugares (gastronomía, hoteles, atractivos turísticos), incluyendo gestión de fotos y ubicación en mapa
+- **Lugares** — listado, edición y eliminación de lugares (gastronomía, hoteles, atractivos turísticos), incluyendo gestión de fotos y ubicación en mapa
 - **Rutas** — gestión de rutas turísticas y los lugares que las componen
 - **Reportes** — visualización de métricas de uso de la plataforma, con mapa de ubicaciones
 
@@ -56,6 +56,10 @@ docker run -p 80:80 jahapa-admin
 ```
 
 `VITE_API_URL` debe configurarse en tiempo de build (la app es estática una vez compilada).
+
+## Créditos
+
+Foto del login: [Panteón Nacional de los Héroes de Asunción, Paraguay](https://commons.wikimedia.org/wiki/File:Pante%C3%B3n_Nacional_de_los_H%C3%A9roes_de_Asunci%C3%B3n,_Paraguay.jpg), de Chipachyryry, vía Wikimedia Commons (CC0).
 
 ## Lint
 

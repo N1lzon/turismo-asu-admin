@@ -1,336 +1,267 @@
-import { useState, useEffect } from 'react'
-import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet'
-import 'leaflet/dist/leaflet.css'
+import { useCallback } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { CircleMarker, Popup } from 'react-leaflet'
 import { useAuth } from '../context/AuthContext'
 import { fetchMetrics } from '../api/metrics'
 import { fetchPlaces } from '../api/places'
+import useResource from '../hooks/useResource'
+import { CATEGORIES, getCategory } from '../lib/categories'
+import { formatNumber, hasCoords, plural } from '../lib/format'
+import LineChart from '../components/charts/LineChart'
+import BaseMap from '../components/map/BaseMap'
+import Card from '../components/ui/Card'
+import CategoryBadge from '../components/ui/CategoryBadge'
+import PageHeader from '../components/ui/PageHeader'
+import { EmptyState, ErrorState, LoadingPage } from '../components/ui/States'
 import './ReportsPage.css'
 
-const CATEGORY_LABELS = {
-  gastronomia: 'Gastronomía',
-  hoteles: 'Hoteles',
-  lugares: 'Lugares',
+const asArray = value => (Array.isArray(value) ? value : [])
+const withUnit = (value, unit) => (value == null ? '—' : `${formatNumber(value)}${unit}`)
+
+function formatDuration(seconds) {
+  if (seconds == null) return '—'
+  const m = Math.floor(seconds / 60)
+  const s = Math.round(seconds % 60)
+  if (!m) return `${s} s`
+  return s ? `${m} min ${s} s` : `${m} min`
 }
 
-function fmtDuration(seg) {
-  if (seg == null) return '—'
-  const m = Math.floor(seg / 60)
-  const s = seg % 60
-  return m > 0 ? `${m} min ${s > 0 ? `${s} s` : ''}`.trim() : `${s} s`
+// "2026-06" → "jun 26"; cualquier otro formato queda como viene
+function formatMonth(value) {
+  const match = /^(\d{4})-(\d{2})$/.exec(value)
+  if (!match) return String(value ?? '')
+  const month = new Date(match[1], match[2] - 1).toLocaleString('es-PY', { month: 'short' }).replace('.', '')
+  return `${month} ${match[1].slice(2)}`
 }
 
-// ─── SVG chart primitives ─────────────────────────────────────────────────────
-
-function BarChart({ data, yKey, tooltipKey, color = 'var(--tc-500)' }) {
-  const W = 600, H = 100
-  const max = Math.max(...data.map(d => d[yKey]), 1)
-  const n = data.length
-  const step = W / n
-  const barW = step * 0.62
-
+function Stat({ label, value, sub, tone }) {
   return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      preserveAspectRatio="none"
-      style={{ width: '100%', height: H, display: 'block' }}
-    >
-      {[0.25, 0.5, 0.75].map(p => (
-        <line key={p} x1={0} y1={H * (1 - p)} x2={W} y2={H * (1 - p)} stroke="#f1f5f9" strokeWidth="1" />
-      ))}
-      {data.map((d, i) => {
-        const h = Math.max(2, (d[yKey] / max) * (H - 2))
-        return (
-          <rect
-            key={i}
-            x={i * step + (step - barW) / 2}
-            y={H - h}
-            width={barW}
-            height={h}
-            fill={color}
-            rx={2}
-            opacity={0.82}
-          >
-            <title>{tooltipKey != null ? `${d[tooltipKey]}: ` : ''}{d[yKey].toLocaleString()}</title>
-          </rect>
-        )
-      })}
-    </svg>
-  )
-}
-
-function LineChart({ data, xKey, yKey, color = 'var(--tc-500)' }) {
-  const W = 600, H = 88
-  const max = Math.max(...data.map(d => d[yKey]), 1)
-  const n = data.length
-  if (n < 2) return <p className="rp-no-data">Sin datos</p>
-
-  const pts = data.map((d, i) => ({
-    x: (i / (n - 1)) * W,
-    y: H - 8 - (d[yKey] / max) * (H - 18),
-  }))
-
-  const linePts = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
-  const areaPts = [
-    `0,${H}`,
-    ...pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`),
-    `${W},${H}`,
-  ].join(' ')
-
-  return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      preserveAspectRatio="none"
-      style={{ width: '100%', height: H, display: 'block' }}
-    >
-      <defs>
-        <linearGradient id="lc-grad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.18" />
-          <stop offset="100%" stopColor={color} stopOpacity="0.02" />
-        </linearGradient>
-      </defs>
-      {[0.25, 0.5, 0.75].map(p => (
-        <line key={p} x1={0} y1={H * (1 - p)} x2={W} y2={H * (1 - p)} stroke="#f1f5f9" strokeWidth="1" />
-      ))}
-      <polygon points={areaPts} fill="url(#lc-grad)" />
-      <polyline points={linePts} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
-      {pts.map((p, i) => (
-        <circle key={i} cx={p.x} cy={p.y} r={3.5} fill={color} stroke="#fff" strokeWidth="1.5">
-          <title>{data[i][xKey]}: {data[i][yKey]}</title>
-        </circle>
-      ))}
-    </svg>
-  )
-}
-
-function HBarList({ items, nameKey, valueKey, limit }) {
-  const list = limit ? items.slice(0, limit) : items
-  const max = Math.max(...list.map(i => i[valueKey]), 1)
-  return (
-    <div className="hbar-list">
-      {list.map((item, i) => (
-        <div key={i} className="hbar-row">
-          <span className="hbar-rank">{i + 1}</span>
-          <span className="hbar-label">{item[nameKey]}</span>
-          <div className="hbar-track">
-            <div className="hbar-fill" style={{ width: `${(item[valueKey] / max) * 100}%` }} />
-          </div>
-          <span className="hbar-value">{item[valueKey].toLocaleString()}</span>
-        </div>
-      ))}
+    <div className={`ui-card report-stat${tone ? ` report-stat--${tone}` : ''}`}>
+      <span className="report-stat-label">{label}</span>
+      <span className="report-stat-value">{value}</span>
+      {sub && <span className="report-stat-sub">{sub}</span>}
     </div>
   )
 }
 
-const ASU_CENTER = [-25.2867, -57.6473]
-
-function DotMap({ points }) {
-  if (!points?.length) return <p className="rp-no-data">Sin datos de ubicación</p>
-
-  const maxW = Math.max(...points.map(p => p.weight), 1)
-
+/** `items`: [{ label, value, color? }] */
+function BarList({ items }) {
+  if (!items.length) return <EmptyState icon="chart" title="Sin datos" />
+  const max = Math.max(...items.map(i => i.value), 1)
   return (
-    <MapContainer
-      center={ASU_CENTER}
-      zoom={13}
-      scrollWheelZoom={false}
-      className="rp-leaflet-map"
-    >
-      <TileLayer
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        subdomains="abc"
-        maxZoom={19}
-      />
-      {points.map((p, i) => {
-        const ratio = p.weight / maxW
-        return (
-          <CircleMarker
-            key={i}
-            center={[p.lat, p.lng]}
-            radius={8 + ratio * 22}
-            pathOptions={{
-              fillColor: '#DD613B',
-              fillOpacity: 0.28 + ratio * 0.52,
-              color: '#B84D2F',
-              weight: 1.5,
-              opacity: 0.6,
-            }}
-          >
-            <Popup><strong>{p.weight}</strong> sesiones en esta zona</Popup>
-          </CircleMarker>
-        )
-      })}
-    </MapContainer>
-  )
-}
-
-const CAT_COLORS = {
-  gastronomia: '#DD613B',
-  hoteles:     '#e8874f',
-  lugares:     '#f0b28a',
-}
-
-function PlaceList({ places }) {
-  if (!places?.length) return <p className="rp-no-data">Sin lugares registrados</p>
-  return (
-    <div className="pl-list">
-      {places.slice(0, 10).map((p, i) => (
-        <div key={p.id} className="pl-row">
-          <span className="pl-rank">{i + 1}</span>
-          <span className="pl-name">{p.name}</span>
-          <span className="pl-cat" style={{ background: CAT_COLORS[p.category] + '22', color: CAT_COLORS[p.category] }}>
-            {CATEGORY_LABELS[p.category] || p.category}
+    <ul className="report-bars">
+      {items.map(({ label, value, color }, i) => (
+        <li key={i} className="report-bar">
+          <span className="report-bar-label">{label}</span>
+          <span className="report-bar-value">{formatNumber(value)}</span>
+          <span className="report-bar-track">
+            <span style={{ width: `${(value / max) * 100}%`, background: color }} />
           </span>
-        </div>
+        </li>
       ))}
-    </div>
+    </ul>
   )
 }
 
-// ─── Card primitives ──────────────────────────────────────────────────────────
+function Traffic({ trafico = {} }) {
+  const points = asArray(trafico.ubicaciones).filter(hasCoords)
+  const maxWeight = Math.max(...points.map(p => p.weight || 0), 1)
 
-function StatCard({ label, value, sub, accent }) {
   return (
-    <div className={`rp-stat${accent ? ` rp-stat--${accent}` : ''}`}>
-      <span className="rp-stat-value">{value}</span>
-      <span className="rp-stat-label">{label}</span>
-      {sub && <span className="rp-stat-sub">{sub}</span>}
-    </div>
+    <>
+      <div className="report-stats">
+        <Stat label="Sesiones este mes" value={formatNumber(trafico.sesiones_mes)} />
+        <Stat label="Duración promedio" value={formatDuration(trafico.duracion_promedio_seg)} sub="por sesión" />
+        <Stat
+          label="Tasa de rebote"
+          value={withUnit(trafico.tasa_rebote_pct, '%')}
+          tone={trafico.tasa_rebote_pct > 50 ? 'warn' : undefined}
+        />
+      </div>
+
+      <Card title="Mapa de ubicaciones de usuarios" subtitle="Asunción · intensidad por zona geográfica">
+        {points.length ? (
+          <BaseMap className="report-map">
+            {points.map((p, i) => {
+              const ratio = (p.weight || 0) / maxWeight
+              return (
+                <CircleMarker
+                  key={i}
+                  center={[p.lat, p.lng]}
+                  radius={8 + ratio * 22}
+                  pathOptions={{ color: '#86331C', weight: 1.5, opacity: 0.6, fillColor: '#B34727', fillOpacity: 0.28 + ratio * 0.52 }}
+                >
+                  <Popup><strong>{p.weight}</strong> sesiones en esta zona</Popup>
+                </CircleMarker>
+              )
+            })}
+          </BaseMap>
+        ) : (
+          <EmptyState icon="pin" title="Sin datos de ubicación" />
+        )}
+      </Card>
+    </>
   )
 }
 
-function Card({ title, sub, children }) {
+function MostReviewed({ places }) {
+  if (!places) return <EmptyState icon="alert" title="No se pudo cargar la lista de lugares" />
+
+  const top = places
+    .filter(p => p.total_ratings > 0)
+    .sort((a, b) => b.total_ratings - a.total_ratings || (b.rating ?? 0) - (a.rating ?? 0))
+    .slice(0, 10)
+  if (!top.length) return <EmptyState icon="chart" title="Ningún lugar tiene valoraciones" />
+
   return (
-    <div className="rp-card">
-      {(title || sub) && (
-        <div className="rp-card-header">
-          {title && <span className="rp-card-title">{title}</span>}
-          {sub && <span className="rp-card-sub">{sub}</span>}
+    <ol className="report-ranking">
+      {top.map((place, i) => (
+        <li key={place.id}>
+          <span className="report-rank">{i + 1}</span>
+          <Link to={`/lugares/${place.id}`}>{place.name}</Link>
+          <CategoryBadge category={place.category} />
+          <span className="report-rank-value">{formatNumber(place.total_ratings)}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function Places({ lugares = {}, places }) {
+  const counts = lugares.por_categoria ?? {}
+  const keys = new Set([...CATEGORIES.map(c => c.key), ...Object.keys(counts)])
+  const categories = [...keys]
+    .map(key => ({ label: getCategory(key).label, color: getCategory(key).color, value: counts[key] ?? 0 }))
+    .sort((a, b) => b.value - a.value)
+  const months = asArray(lugares.lugares_por_mes)
+    .map(m => ({ label: formatMonth(m.month), value: Number(m.count) || 0 }))
+
+  return (
+    <>
+      <div className="report-stats">
+        <Stat label="Total de lugares" value={formatNumber(lugares.total)} />
+        <Stat label="Sin fotos" value={formatNumber(lugares.sin_fotos)} sub={`de ${formatNumber(lugares.total)} registrados`} />
+        <Stat label="Veces “Ver en mapa”" value={formatNumber(lugares.veces_ver_mapa)} />
+      </div>
+
+      <div className="report-columns">
+        <Card title="Top 10 por valoraciones" subtitle="Según la cantidad de valoraciones de cada lugar">
+          <MostReviewed places={places} />
+        </Card>
+        <div className="report-stack">
+          <Card title="Distribución por categoría">
+            <BarList items={categories} />
+          </Card>
+          <Card title="Lugares añadidos por mes">
+            {months.length
+              ? <LineChart data={months} label="Lugares añadidos por mes" />
+              : <EmptyState icon="chart" title="Sin datos" />}
+          </Card>
         </div>
-      )}
-      {children}
+      </div>
+    </>
+  )
+}
+
+function Searches({ busquedas = {} }) {
+  const terms = asArray(busquedas.top_terminos)
+    .slice(0, 8)
+    .map(t => ({ label: t.term, value: Number(t.count) || 0 }))
+  const category = busquedas.categoria_mas_consultada
+
+  return (
+    <>
+      <div className="report-stats">
+        <Stat label="Búsquedas este mes" value={formatNumber(busquedas.total_mes)} />
+        <Stat label="Categoría más consultada" value={category ? getCategory(category).label : '—'} />
+        <Stat label="Sin resultados" value={withUnit(busquedas.sin_resultados_pct, '%')} />
+      </div>
+      <Card title="Términos más buscados">
+        <BarList items={terms} />
+      </Card>
+    </>
+  )
+}
+
+function System({ sistema = {}, lugares = {} }) {
+  const uptime = sistema.uptime_30d
+  const errors = sistema.errores_5xx_semana
+
+  return (
+    <div className="report-stats">
+      <Stat label="Uptime 30 días" value={withUnit(uptime, '%')} tone={uptime == null ? undefined : uptime >= 99 ? 'ok' : 'warn'} />
+      <Stat label="Latencia promedio" value={withUnit(sistema.latencia_promedio_ms, ' ms')} />
+      <Stat label="Errores 5xx" value={formatNumber(errors)} sub="en la semana" tone={errors == null ? undefined : errors > 0 ? 'warn' : 'ok'} />
+      <Stat label="Total de fotos" value={formatNumber(lugares.total_fotos)} sub={lugares.total ? `en ${plural(lugares.total, 'lugar', 'lugares')}` : undefined} />
+      <Stat label="Peso de fotos" value={withUnit(sistema.peso_fotos_gb, ' GB')} />
     </div>
   )
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
+const SECTIONS = [
+  { key: 'trafico', label: 'Tráfico y uso', Component: Traffic },
+  { key: 'lugares', label: 'Lugares', Component: Places },
+  { key: 'busquedas', label: 'Búsquedas', Component: Searches },
+  { key: 'sistema', label: 'Sistema y contenido', Component: System },
+]
 
 export default function ReportsPage() {
   const { token } = useAuth()
-  const [metrics, setMetrics] = useState(null)
-  const [places, setPlaces] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [params, setParams] = useSearchParams()
+  const { data, error, reload } = useResource(useCallback(async () => {
+    const [metrics, places] = await Promise.all([fetchMetrics(token), fetchPlaces(token).catch(() => null)])
+    return { metrics: metrics ?? {}, places }
+  }, [token]))
 
-  useEffect(() => {
-    Promise.all([
-      fetchMetrics(token),
-      fetchPlaces(token).catch(() => []),
-    ])
-      .then(([m, p]) => { setMetrics(m); setPlaces(p) })
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false))
-  }, [token])
+  if (error) return <ErrorState title="No se pudieron cargar las métricas" error={error} onRetry={reload} />
+  if (!data) return <LoadingPage label="Cargando métricas…" />
 
-  if (loading) return <p className="rp-status">Cargando métricas…</p>
-  if (error) return <p className="rp-status rp-status--error">Error al cargar métricas: {error}</p>
-  if (!metrics) return null
+  const index = Math.max(0, SECTIONS.findIndex(s => s.key === params.get('seccion')))
+  const { key, Component } = SECTIONS[index]
 
-  const { trafico, lugares, busquedas, sistema } = metrics
-  if (!trafico || !lugares || !busquedas || !sistema) {
-    return <p className="rp-status rp-status--error">Datos de métricas incompletos. Verifique que el endpoint backend esté configurado y la tabla <code>metrics</code> tenga datos.</p>
+  function select(next) {
+    setParams(next ? { seccion: SECTIONS[next].key } : {}, { replace: true, preventScrollReset: true })
   }
 
-  const catItems = Object.entries(lugares.por_categoria)
-    .map(([k, v]) => ({ name: CATEGORY_LABELS[k] || k, count: v }))
-    .sort((a, b) => b.count - a.count)
+  function handleKeyDown(e) {
+    const last = SECTIONS.length - 1
+    const next = {
+      ArrowRight: index === last ? 0 : index + 1,
+      ArrowLeft: index === 0 ? last : index - 1,
+      Home: 0,
+      End: last,
+    }[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    e.currentTarget.children[next].focus()
+    select(next)
+  }
 
   return (
-    <div className="reports-page">
-      <h1 className="rp-page-title">Reportes</h1>
+    <div className="ui-page">
+      <PageHeader title="Reportes" subtitle="Métricas de la plataforma" />
 
-      {/* ── TRÁFICO Y USO ─────────────────────── */}
-      <section className="rp-section">
-        <h2 className="rp-section-title">Tráfico y uso</h2>
+      <div className="report-tabs" role="tablist" aria-label="Secciones" onKeyDown={handleKeyDown}>
+        {SECTIONS.map((section, i) => (
+          <button
+            key={section.key}
+            id={`report-tab-${section.key}`}
+            type="button"
+            role="tab"
+            className="report-tab"
+            aria-selected={i === index}
+            aria-controls="report-panel"
+            tabIndex={i === index ? 0 : -1}
+            onClick={() => select(i)}
+          >
+            {section.label}
+          </button>
+        ))}
+      </div>
 
-        <div className="rp-grid rp-grid--3">
-          <StatCard label="Sesiones este mes" value={trafico.sesiones_mes.toLocaleString()} />
-          <StatCard
-            label="Duración promedio"
-            value={fmtDuration(trafico.duracion_promedio_seg)}
-            sub="por sesión"
-          />
-          <StatCard
-            label="Tasa de rebote"
-            value={trafico.tasa_rebote_pct != null ? `${trafico.tasa_rebote_pct}%` : '—'}
-            accent={trafico.tasa_rebote_pct > 50 ? 'warning' : undefined}
-          />
-        </div>
-
-        <Card title="Mapa de ubicaciones de usuarios" sub="Asunción · intensidad por zona geográfica">
-          <DotMap points={trafico.ubicaciones} />
-        </Card>
-      </section>
-
-      {/* ── LUGARES ───────────────────────────── */}
-      <section className="rp-section">
-        <h2 className="rp-section-title">Lugares</h2>
-
-        <div className="rp-grid rp-grid--3">
-          <StatCard label="Total de lugares" value={lugares.total.toLocaleString()} />
-          <StatCard label="Sin fotos" value={lugares.sin_fotos.toLocaleString()} sub={`de ${lugares.total} registrados`} />
-          <StatCard label="Veces 'Ver en mapa'" value={lugares.veces_ver_mapa.toLocaleString()} />
-        </div>
-
-        <div className="rp-grid rp-grid--2-1">
-          <Card title="Top 10 lugares" sub="Desde la base de datos">
-            <PlaceList places={places} />
-          </Card>
-          <div className="rp-col">
-            <Card title="Distribución por categoría">
-              <HBarList items={catItems} nameKey="name" valueKey="count" />
-            </Card>
-            <Card title="Lugares añadidos por mes" sub="Últimos 6 meses">
-              <LineChart data={lugares.lugares_por_mes} xKey="month" yKey="count" />
-            </Card>
-          </div>
-        </div>
-      </section>
-
-      {/* ── BÚSQUEDAS ─────────────────────────── */}
-      <section className="rp-section">
-        <h2 className="rp-section-title">Búsquedas</h2>
-
-        <div className="rp-grid rp-grid--3">
-          <StatCard label="Búsquedas este mes" value={busquedas.total_mes.toLocaleString()} />
-          <StatCard
-            label="Categoría más consultada"
-            value={CATEGORY_LABELS[busquedas.categoria_mas_consultada] || busquedas.categoria_mas_consultada}
-          />
-          <StatCard label="Sin resultados" value={`${busquedas.sin_resultados_pct}%`} />
-        </div>
-
-        <Card title="Top 8 términos más buscados">
-          <HBarList items={busquedas.top_terminos} nameKey="term" valueKey="count" limit={8} />
-        </Card>
-      </section>
-
-      {/* ── SISTEMA Y CONTENIDO ───────────────── */}
-      <section className="rp-section">
-        <h2 className="rp-section-title">Sistema y contenido</h2>
-
-        <div className="rp-grid rp-grid--5">
-          <StatCard label="Total de fotos" value={lugares.total_fotos.toLocaleString()} />
-          <StatCard label="Peso de fotos" value={`${sistema.peso_fotos_gb} GB`} />
-          <StatCard label="Uptime 30d" value={`${sistema.uptime_30d}%`} accent="success" />
-          <StatCard label="Latencia promedio" value={`${sistema.latencia_promedio_ms} ms`} />
-          <StatCard
-            label="Errores 5xx (semana)"
-            value={sistema.errores_5xx_semana}
-            accent={sistema.errores_5xx_semana > 0 ? 'warning' : 'success'}
-          />
-        </div>
-      </section>
+      <div id="report-panel" className="report-panel" role="tabpanel" aria-labelledby={`report-tab-${key}`}>
+        <Component {...data.metrics} places={data.places} />
+      </div>
     </div>
   )
 }

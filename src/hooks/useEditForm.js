@@ -7,6 +7,10 @@ function isEqual(a, b) {
   return Array.isArray(a) ? a.join() === b.join() : clean(a) === clean(b)
 }
 
+function readDraft(key) {
+  return JSON.parse(sessionStorage.getItem(key) ?? '{}')
+}
+
 /**
  * Formulario que envía solo lo que cambió y después relee el registro: el backend responde
  * ok aunque descarte campos, así que el ok no alcanza para decir "guardado".
@@ -15,12 +19,13 @@ function isEqual(a, b) {
  * - `validate(form, changed)`: errores por campo
  * - `save(form, changed)`: hace el PUT
  * - `refetch()`: relee el registro
+ * - `draftKey`: dónde resguardar lo editado si la sesión vence al guardar
  * - `sameValue(campo, enviado, guardado)`: comparación opcional
  */
-export default function useEditForm({ initial, toForm, validate, save, refetch, sameValue, onSaved }) {
+export default function useEditForm({ initial, toForm, validate, save, refetch, sameValue, onSaved, draftKey }) {
   const { toast } = useFeedback()
   const [base, setBase] = useState(() => toForm(initial))
-  const [form, setForm] = useState(base)
+  const [form, setForm] = useState(() => ({ ...base, ...readDraft(draftKey) }))
   const [errors, setErrors] = useState({})
   const [error, setError] = useState(null)
   const [ignored, setIgnored] = useState([])
@@ -28,6 +33,8 @@ export default function useEditForm({ initial, toForm, validate, save, refetch, 
   const formRef = useRef(null)
 
   const changed = Object.keys(base).filter(key => !isEqual(form[key], base[key]))
+
+  useEffect(() => { sessionStorage.removeItem(draftKey) }, [draftKey])
 
   useEffect(() => {
     if (Object.keys(errors).length) formRef.current?.querySelector('[aria-invalid="true"]')?.focus()
@@ -57,6 +64,8 @@ export default function useEditForm({ initial, toForm, validate, save, refetch, 
     setErrors(invalid)
     if (Object.keys(invalid).length) return
 
+    // Antes de enviar: un 401 desmonta el formulario en cuanto llega
+    const draft = JSON.stringify(Object.fromEntries(changed.map(key => [key, form[key]])))
     setSaving(true)
     setError(null)
     setIgnored([])
@@ -82,6 +91,7 @@ export default function useEditForm({ initial, toForm, validate, save, refetch, 
       }
       onSaved?.()
     } catch (err) {
+      if (err.status === 401) sessionStorage.setItem(draftKey, draft)
       setError(err.message)
     } finally {
       setSaving(false)

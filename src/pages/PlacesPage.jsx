@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { fetchPlaces } from '../api/places'
 import useResource from '../hooks/useResource'
@@ -21,6 +21,7 @@ export default function PlacesPage() {
   const { token } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const navigationType = useNavigationType()
   const { data, error, reload } = useResource(useCallback(() => fetchPlaces(token), [token]))
   const places = data ?? NO_PLACES
 
@@ -28,6 +29,12 @@ export default function PlacesPage() {
   const [params, setParams] = useSearchParams()
   // El texto también en estado local: la URL se actualiza en transición y movería el cursor
   const [search, setSearch] = useState(() => params.get('q') ?? '')
+  const [locationKey, setLocationKey] = useState(location.key)
+  // Los filtros navegan con replace; un link o atrás/adelante tiene que pisar el texto
+  if (location.key !== locationKey) {
+    setLocationKey(location.key)
+    if (navigationType !== 'REPLACE') setSearch(params.get('q') ?? '')
+  }
   const category = params.get('categoria') ?? 'all'
   const missing = params.get('falta') ?? ''
   const sort = params.get('orden') ?? ''

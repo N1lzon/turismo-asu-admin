@@ -61,6 +61,7 @@ function RouteEditor({ initial, allPlaces }) {
   const { form, set, errors, error, ignored, saving, dirty, submit, discard, formRef } = useEditForm({
     initial,
     toForm,
+    draftKey: `jahapa:draft:route:${initial.id}`,
     validate,
     save: (values, changed) => updateRoute(token, initial.id, toPatch(values, changed)),
     refetch: async () => {

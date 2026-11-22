@@ -10,8 +10,8 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
-  padding: 16px;
+  gap: 10px 8px;
+  padding: 14px;
   color: inherit;
   text-decoration: none;
   transition: border-color .12s;
@@ -28,7 +28,7 @@
 .home-kpi-icon--gastronomia { background: var(--cat-gastronomia-bg); color: var(--cat-gastronomia-ink); }
 .home-kpi-icon--hoteles { background: var(--cat-hoteles-bg); color: var(--cat-hoteles-ink); }
 .home-kpi-icon--lugares { background: var(--cat-lugares-bg); color: var(--cat-lugares-ink); }
-.home-kpi-label { font-size: 13px; line-height: 1.2; color: var(--text-2); }
+.home-kpi-label { font-size: clamp(11.5px, 1vw, 13px); overflow-wrap: anywhere; line-height: 1.2; color: var(--text-2); }
 .home-kpi-value {
   grid-column: 1 / -1;
   font-size: 30px;
@@ -130,3 +130,9 @@
   white-space: nowrap;
 }
 .home-commit > a:hover { text-decoration: underline; }
+
+/* En notebooks chicas el ícono va arriba para no partir "Gastronomía" */
+@media (max-width: 1240px) {
+  .home-kpi { grid-template-columns: minmax(0, 1fr); }
+  .home-kpi-label { font-size: 12.5px; }
+}

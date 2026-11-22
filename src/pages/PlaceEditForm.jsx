@@ -35,6 +35,7 @@ function PlaceEditor({ initial, renderHeader, onDeleted, onSaved, onDirtyChange 
       setPlace(fresh)
       return fresh
     },
+    draftKey: `jahapa:draft:place:${initial.id}`,
     sameValue: samePlaceValue,
     onSaved,
   })

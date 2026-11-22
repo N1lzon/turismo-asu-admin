@@ -69,3 +69,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* En ventanas angostas no debe desbordar más que una tabla simple */
+@media (max-width: 800px) {
+  .places-toolbar { flex-wrap: wrap; }
+  .places-search { flex-basis: 100%; }
+  .ui-input.places-select { width: 100%; }
+  .places-table { table-layout: auto; }
+  .places-col-category { width: auto; }
+  .places-table th,
+  .places-table td { padding-inline: 6px; }
+  .places-name .ui-thumb { display: none; }
+  .places-address { max-width: 60px; }
+}
