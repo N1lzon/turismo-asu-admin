@@ -1,15 +1,25 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import { CircleMarker, Popup } from 'react-leaflet'
 import { useAuth } from '../context/AuthContext'
-import { checkBackendStatus } from '../api/status'
+import { fetchPlaces } from '../api/places'
+import { fetchRoutes } from '../api/routes'
 import { fetchLastCommit } from '../api/github'
 import { API_URL } from '../api/config'
+import useResource from '../hooks/useResource'
+import { CATEGORIES, getCategory } from '../lib/categories'
+import { REQUIREMENTS } from '../lib/completeness'
+import { formatNumber, hasCoords, plural } from '../lib/format'
+import BaseMap from '../components/map/BaseMap'
+import FitBounds from '../components/map/FitBounds'
+import CategoryLegend from '../components/map/CategoryLegend'
+import Card from '../components/ui/Card'
+import Icon from '../components/ui/Icon'
+import PageHeader from '../components/ui/PageHeader'
+import { EmptyState, ErrorState, Skeleton } from '../components/ui/States'
 import './DashboardPage.css'
 
-const CATEGORY_LABELS = {
-  gastronomia: 'Gastronomía',
-  hoteles: 'Hoteles',
-  lugares: 'Lugares',
-}
+const STATUS_TIMEOUT_MS = 15000
 
 const REPOS = [
   { owner: 'N1lzon', repo: 'turismo-asu-frontend', label: 'Frontend' },
@@ -18,172 +28,211 @@ const REPOS = [
 ]
 
 function timeAgo(dateStr) {
-  const diff = Date.now() - new Date(dateStr).getTime()
-  const mins = Math.floor(diff / 60000)
+  const mins = Math.floor((Date.now() - new Date(dateStr).getTime()) / 60000)
   if (mins < 1) return 'ahora mismo'
   if (mins < 60) return `hace ${mins} min`
   const hours = Math.floor(mins / 60)
-  if (hours < 24) return `hace ${hours}h`
-  const days = Math.floor(hours / 24)
-  return `hace ${days}d`
+  if (hours < 24) return `hace ${hours} h`
+  return `hace ${plural(Math.floor(hours / 24), 'día', 'días')}`
 }
 
 function formatDate(dateStr) {
-  return new Date(dateStr).toLocaleString('es-PY', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  return new Date(dateStr).toLocaleString('es-PY', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-function RepoCard({ owner, repo, label }) {
-  const [commit, setCommit] = useState(null)
-  const [error, setError] = useState(false)
+function Kpi({ to, icon, tone = 'brand', label, value, loading }) {
+  return (
+    <Link to={to} className="home-kpi ui-card">
+      <span className={`home-kpi-icon home-kpi-icon--${tone}`}><Icon name={icon} size={20} /></span>
+      <span className="home-kpi-label">{label}</span>
+      <span className="home-kpi-value">
+        {loading ? <Skeleton height={30} width={60} /> : formatNumber(value)}
+      </span>
+    </Link>
+  )
+}
 
-  useEffect(() => {
-    fetchLastCommit(owner, repo)
-      .then(setCommit)
-      .catch(() => setError(true))
-  }, [owner, repo])
+function PlacesMap({ places }) {
+  const located = useMemo(() => places.filter(hasCoords), [places])
+  const points = useMemo(() => located.map(p => [p.lat, p.lng]), [located])
 
   return (
-    <div className="repo-card">
-      <div className="repo-card-header">
-        <span className="repo-label">{label}</span>
-        <a
-          href={`https://github.com/${owner}/${repo}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="repo-link"
+    <BaseMap className="home-map" preferCanvas>
+      <FitBounds points={points} />
+      {located.map(p => (
+        <CircleMarker
+          key={p.id}
+          center={[p.lat, p.lng]}
+          radius={6}
+          pathOptions={{ color: '#fff', weight: 1.5, fillColor: getCategory(p.category).color, fillOpacity: 0.95 }}
         >
-          {owner}/{repo}
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-            <polyline points="15 3 21 3 21 9" />
-            <line x1="10" y1="14" x2="21" y2="3" />
-          </svg>
-        </a>
-      </div>
+          <Popup>
+            <Link to={`/lugares/${p.id}`}>{p.name}</Link>
+          </Popup>
+        </CircleMarker>
+      ))}
+    </BaseMap>
+  )
+}
 
-      {error ? (
-        <p className="repo-error">No se pudo obtener el repositorio</p>
-      ) : commit === null ? (
-        <p className="repo-loading">Cargando…</p>
-      ) : (
-        <>
-          <a href={commit.url} target="_blank" rel="noopener noreferrer" className="commit-message">
-            {commit.message}
-          </a>
-          <div className="commit-meta">
-            <span className="commit-sha">{commit.sha}</span>
-            <span className="commit-dot">·</span>
-            <span>{commit.author}</span>
-          </div>
-          <div className="commit-date">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="10" />
-              <polyline points="12 6 12 12 16 14" />
-            </svg>
-            {formatDate(commit.date)}
-            <span className="commit-dot">·</span>
-            {timeAgo(commit.date)}
-          </div>
-        </>
+function Completeness({ places }) {
+  if (!places.length) return <EmptyState icon="pin" title="Todavía no hay lugares" />
+
+  const complete = places.filter(p => REQUIREMENTS.every(r => r.test(p))).length
+  // floor: con algo pendiente nunca debe decir 100%
+  const percent = Math.floor((complete / places.length) * 100)
+
+  return (
+    <>
+      <p className="home-complete">
+        <strong>{percent}%</strong>
+        <span>{formatNumber(complete)} de {plural(places.length, 'lugar tiene', 'lugares tienen')} todos los datos</span>
+      </p>
+
+      <ul className="home-gaps">
+        {REQUIREMENTS.map(({ key, label, test }) => {
+          const missing = places.filter(p => !test(p)).length
+          return (
+            <li key={key}>
+              <Link to={`/lugares?falta=${key}`} className="home-gap">
+                <span>{label}</span>
+                <span className="home-gap-count">
+                  {missing ? `${plural(missing, 'pendiente', 'pendientes')}` : 'Completo'}
+                  <Icon name="right" size={14} />
+                </span>
+                <span className="home-gap-track">
+                  <span style={{ width: `${((places.length - missing) / places.length) * 100}%` }} />
+                </span>
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
+
+function BackendStatus({ health, loading, onRefresh }) {
+  let tone = 'checking'
+  let label = 'Verificando…'
+  if (!loading && health) {
+    // Responder con error no es lo mismo que estar en línea
+    if (!health.error) [tone, label] = ['online', 'En línea']
+    else if (health.error.status) [tone, label] = ['degraded', `Responde con error ${health.error.status}`]
+    else [tone, label] = ['offline', 'Sin conexión']
+  }
+
+  return (
+    <div className="home-status">
+      <p className="home-status-row" role="status">
+        <span className={`home-status-dot home-status-dot--${tone}`} />
+        <strong>{label}</strong>
+        {tone === 'online' && <span className="home-status-latency">{health.latency} ms</span>}
+      </p>
+      <code className="home-status-url">{API_URL}</code>
+      {health && (
+        <p className="home-meta">
+          Verificado a las {health.checkedAt.toLocaleTimeString('es-PY', { timeStyle: 'short' })}
+        </p>
       )}
+      <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={onRefresh} disabled={loading}>
+        <Icon name="refresh" size={14} />
+        Actualizar
+      </button>
     </div>
+  )
+}
+
+function RepoRow({ owner, repo, label }) {
+  const { data: commit, error } = useResource(useCallback(() => fetchLastCommit(owner, repo), [owner, repo]))
+
+  return (
+    <li className="home-repo">
+      <a className="home-repo-name" href={`https://github.com/${owner}/${repo}`} target="_blank" rel="noopener noreferrer">
+        {label}
+        <Icon name="external" size={12} />
+      </a>
+      {error ? (
+        <span className="home-meta">No se pudo consultar GitHub</span>
+      ) : !commit ? (
+        <Skeleton height={34} />
+      ) : (
+        <div className="home-commit">
+          <a href={commit.url} target="_blank" rel="noopener noreferrer">{commit.message}</a>
+          <span className="home-meta" title={formatDate(commit.date)}>
+            <code>{commit.sha}</code> · {commit.author} · {timeAgo(commit.date)}
+          </span>
+        </div>
+      )}
+    </li>
   )
 }
 
 export default function DashboardPage() {
   const { token } = useAuth()
-  const [status, setStatus] = useState(null)
-  const [loading, setLoading] = useState(false)
-  const [checkedAt, setCheckedAt] = useState(null)
 
-  const check = useCallback(async () => {
-    setLoading(true)
-    const result = await checkBackendStatus(token)
-    setStatus(result)
-    setCheckedAt(new Date())
-    setLoading(false)
-  }, [token])
+  // La misma consulta que llena la página sirve para medir el backend
+  const { data: health, loading, reload } = useResource(useCallback(async () => {
+    const start = performance.now()
+    try {
+      const places = await fetchPlaces(token, { timeout: STATUS_TIMEOUT_MS })
+      return { places, latency: Math.round(performance.now() - start), checkedAt: new Date() }
+    } catch (error) {
+      return { error, checkedAt: new Date() }
+    }
+  }, [token]))
+  const routes = useResource(useCallback(() => fetchRoutes(token), [token]))
 
-  useEffect(() => { check() }, [check])
+  const places = health?.places
+
+  function refresh() {
+    reload()
+    routes.reload()
+  }
 
   return (
-    <div className="dashboard">
+    <div className="ui-page">
+      <PageHeader title="Inicio" subtitle="El contenido de Jahapa de un vistazo" />
 
-      {/* ── Backend status ────────────────── */}
-      <div className="status-card">
-        <div className="status-card-header">
-          <h2 className="status-card-title">Estado del backend</h2>
-          <span className="status-url">{API_URL}</span>
-        </div>
-
-        <div className="status-row">
-          {status === null || loading ? (
-            <>
-              <span className="dot dot--checking" />
-              <span className="status-label">Verificando…</span>
-            </>
-          ) : status.online ? (
-            <>
-              <span className="dot dot--online" />
-              <span className="status-label">En línea</span>
-              <span className="status-latency">{status.latency} ms</span>
-            </>
-          ) : (
-            <>
-              <span className="dot dot--offline" />
-              <span className="status-label">Sin conexión</span>
-            </>
-          )}
-        </div>
-
-        {status?.online && status?.total !== null && (
-          <div className="status-details">
-            <div className="detail-row">
-              <span className="detail-key">Total registros</span>
-              <span className="detail-val">{status.total}</span>
-            </div>
-            {status.counts && Object.entries(CATEGORY_LABELS).map(([key, label]) => (
-              <div className="detail-row detail-row--sub" key={key}>
-                <span className="detail-key">{label}</span>
-                <span className="detail-val">{status.counts[key] ?? 0}</span>
-              </div>
-            ))}
-            {status.statusCode && (
-              <div className="detail-row">
-                <span className="detail-key">HTTP status</span>
-                <span className="detail-val">{status.statusCode}</span>
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="status-footer">
-          {checkedAt && !loading && (
-            <span className="status-time">
-              Verificado a las {checkedAt.toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-            </span>
-          )}
-          <button className="status-refresh-btn" onClick={check} disabled={loading}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <polyline points="23 4 23 10 17 10" />
-              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-            </svg>
-            Actualizar
-          </button>
-        </div>
+      <div className="home-kpis">
+        <Kpi to="/lugares" icon="pin" label="Todos los lugares" value={places?.length} loading={!health} />
+        {CATEGORIES.map(c => (
+          <Kpi
+            key={c.key}
+            to={`/lugares?categoria=${c.key}`}
+            icon={c.icon}
+            tone={c.key}
+            label={c.label}
+            value={places?.filter(p => p.category === c.key).length}
+            loading={!health}
+          />
+        ))}
+        <Kpi to="/rutas" icon="route" label="Rutas" value={routes.data?.length} loading={routes.loading && !routes.data} />
       </div>
 
-      {/* ── Repo cards ────────────────────── */}
-      <div className="repos-column">
-        {REPOS.map(r => <RepoCard key={r.repo} {...r} />)}
-      </div>
+      {health?.error ? (
+        <ErrorState title="No se pudieron cargar los lugares" error={health.error} onRetry={refresh} />
+      ) : (
+        <div className="home-main">
+          <Card title="Lugares en el mapa" action={<CategoryLegend />}>
+            {places ? <PlacesMap places={places} /> : <Skeleton height={340} />}
+          </Card>
+          <Card title="Datos por completar" subtitle="Tocá un dato para ver qué lugares faltan">
+            {places ? <Completeness places={places} /> : <Skeleton height={340} />}
+          </Card>
+        </div>
+      )}
 
+      <div className="home-system">
+        <Card title="Estado del backend">
+          <BackendStatus health={health} loading={loading} onRefresh={refresh} />
+        </Card>
+        <Card title="Últimos commits">
+          <ul className="home-repos">
+            {REPOS.map(r => <RepoRow key={r.repo} {...r} />)}
+          </ul>
+        </Card>
+      </div>
     </div>
   )
 }

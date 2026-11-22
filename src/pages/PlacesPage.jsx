@@ -1,130 +1,181 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { useNavigate } from 'react-router-dom'
 import { fetchPlaces } from '../api/places'
+import useResource from '../hooks/useResource'
+import { CATEGORIES } from '../lib/categories'
+import { REQUIREMENTS } from '../lib/completeness'
+import { formatNumber, normalize, plural } from '../lib/format'
+import CategoryBadge from '../components/ui/CategoryBadge'
+import Icon from '../components/ui/Icon'
+import PageHeader from '../components/ui/PageHeader'
+import Pagination from '../components/ui/Pagination'
+import Thumb from '../components/ui/Thumb'
+import { EmptyState, ErrorState, LoadingPage } from '../components/ui/States'
 import './PlacesPage.css'
 
-const CATEGORY_META = {
-  gastronomia: { label: 'Gastronomía', className: 'badge--gastro' },
-  hoteles:     { label: 'Hoteles',     className: 'badge--hotel' },
-  lugares:     { label: 'Lugares',     className: 'badge--lugar' },
-}
-
-function CategoryBadge({ category }) {
-  const meta = CATEGORY_META[category] ?? { label: category, className: '' }
-  return <span className={`badge ${meta.className}`}>{meta.label}</span>
-}
-
-function StarRating({ rating, total }) {
-  if (rating == null) return <span className="no-data">—</span>
-  return (
-    <span className="rating">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-      </svg>
-      {Number(rating).toFixed(1)}
-      {total != null && <span className="rating-total">({total})</span>}
-    </span>
-  )
-}
+const PAGE_SIZE = 25
+const NO_PLACES = []
 
 export default function PlacesPage() {
   const { token } = useAuth()
   const navigate = useNavigate()
-  const [places, setPlaces] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-  const [search, setSearch] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('all')
+  const location = useLocation()
+  const { data, error, reload } = useResource(useCallback(() => fetchPlaces(token), [token]))
+  const places = data ?? NO_PLACES
 
-  useEffect(() => {
-    fetchPlaces(token)
-      .then(setPlaces)
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false))
-  }, [token])
+  // Los filtros viven en la URL para poder volver a la misma vista
+  const [params, setParams] = useSearchParams()
+  // El texto también en estado local: la URL se actualiza en transición y movería el cursor
+  const [search, setSearch] = useState(() => params.get('q') ?? '')
+  const category = params.get('categoria') ?? 'all'
+  const missing = params.get('falta') ?? ''
+  const sort = params.get('orden') ?? ''
+
+  function update(changes) {
+    const next = new URLSearchParams(params)
+    next.delete('pagina')
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    setParams(next, { replace: true, preventScrollReset: true })
+  }
+
+  function clearFilters() {
+    setSearch('')
+    setParams({}, { replace: true })
+  }
+
+  function goToPage(page) {
+    update({ pagina: page > 1 ? String(page) : '' })
+    window.scrollTo({ top: 0 })
+  }
+
+  // Todo menos la categoría, para que los contadores de los chips sean los del resto de filtros
+  const matching = useMemo(() => {
+    const q = normalize(search)
+    const requirement = REQUIREMENTS.find(r => r.key === missing)
+    return places.filter(p =>
+      (!q || normalize(p.name).includes(q) || normalize(p.address).includes(q)) &&
+      (!requirement || !requirement.test(p)),
+    )
+  }, [places, search, missing])
 
   const filtered = useMemo(() => {
-    const q = search.toLowerCase()
-    return places.filter(p => {
-      const matchSearch = p.name.toLowerCase().includes(q) ||
-        (p.address ?? '').toLowerCase().includes(q)
-      const matchCat = categoryFilter === 'all' || p.category === categoryFilter
-      return matchSearch && matchCat
-    })
-  }, [places, search, categoryFilter])
+    const list = category === 'all' ? [...matching] : matching.filter(p => p.category === category)
+    // La API ya devuelve por nombre
+    if (sort === 'recientes') list.sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))
+    return list
+  }, [matching, category, sort])
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const page = Math.min(pages, Math.max(1, Math.floor(Number(params.get('pagina'))) || 1))
+  const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
+  if (error) return <ErrorState title="No se pudieron cargar los lugares" error={error} onRetry={reload} />
+  if (!data) return <LoadingPage label="Cargando lugares…" />
+
+  const linkState = { listSearch: location.search }
+  const chips = [{ key: 'all', label: 'Todos' }, ...CATEGORIES]
+  const hasFilters = Boolean(search || missing || category !== 'all')
 
   return (
-    <div className="places-page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Lugares</h1>
-          {!loading && !error && (
-            <p className="page-subtitle">{filtered.length} de {places.length} registros</p>
-          )}
-        </div>
-      </div>
+    <div className="ui-page">
+      <PageHeader
+        title="Lugares"
+        subtitle={hasFilters
+          ? `${formatNumber(filtered.length)} de ${plural(places.length, 'lugar', 'lugares')}`
+          : plural(places.length, 'lugar', 'lugares')}
+      />
 
-      <div className="toolbar">
-        <div className="search-wrapper">
-          <svg className="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
+      <div className="places-toolbar">
+        <div className="ui-search places-search">
+          <Icon name="search" size={16} />
           <input
             type="search"
-            className="search-input"
+            className="ui-input"
+            aria-label="Buscar por nombre o dirección"
             placeholder="Buscar por nombre o dirección…"
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={e => { setSearch(e.target.value); update({ q: e.target.value }) }}
           />
         </div>
 
-        <select
-          className="cat-filter"
-          value={categoryFilter}
-          onChange={e => setCategoryFilter(e.target.value)}
-        >
-          <option value="all">Todas las categorías</option>
-          <option value="gastronomia">Gastronomía</option>
-          <option value="hoteles">Hoteles</option>
-          <option value="lugares">Lugares</option>
+        <select className="ui-input places-select" aria-label="Datos faltantes" value={missing} onChange={e => update({ falta: e.target.value })}>
+          <option value="">Con o sin datos faltantes</option>
+          {REQUIREMENTS.map(r => <option key={r.key} value={r.key}>{r.missing}</option>)}
+        </select>
+
+        <select className="ui-input places-select" aria-label="Orden" value={sort} onChange={e => update({ orden: e.target.value })}>
+          <option value="">Nombre (A–Z)</option>
+          <option value="recientes">Agregados recientemente</option>
         </select>
       </div>
 
-      {loading && <p className="state-msg">Cargando…</p>}
-      {error   && <p className="state-msg state-msg--error">Error: {error}</p>}
+      <div className="places-chips" role="group" aria-label="Filtrar por categoría">
+        {chips.map(({ key, label, color }) => (
+          <button
+            key={key}
+            type="button"
+            className="places-chip"
+            aria-pressed={category === key}
+            onClick={() => update({ categoria: key === 'all' ? '' : key })}
+          >
+            {color && <span className="ui-dot" style={{ color }} />}
+            {label}
+            <span className="places-chip-count">
+              {formatNumber(key === 'all' ? matching.length : matching.filter(p => p.category === key).length)}
+            </span>
+          </button>
+        ))}
+      </div>
 
-      {!loading && !error && filtered.length === 0 && (
-        <p className="state-msg">No se encontraron resultados.</p>
-      )}
-
-      {!loading && !error && filtered.length > 0 && (
-        <div className="table-wrapper">
-          <table className="places-table">
-            <thead>
-              <tr>
-                <th>Nombre</th>
-                <th>Categoría</th>
-                <th>Dirección</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(place => (
-                <tr key={place.id} className="tr-clickable" onClick={() => navigate(`/lugares/${place.id}`)}>
-                  <td>
-                    <span className="place-name">{place.name}</span>
-                  </td>
-                  <td><CategoryBadge category={place.category} /></td>
-                  <td className="td-address">
-                    {place.address ?? <span className="no-data">—</span>}
-                  </td>
+      <div className="ui-card places-list">
+        {filtered.length === 0 ? (
+          <EmptyState
+            title={places.length ? 'Ningún lugar coincide' : 'Todavía no hay lugares'}
+            action={hasFilters && (
+              <button type="button" className="ui-btn ui-btn--secondary" onClick={clearFilters}>Limpiar filtros</button>
+            )}
+          >
+            {places.length > 0 && 'Probá con otra búsqueda o quitá los filtros.'}
+          </EmptyState>
+        ) : (
+          <>
+            <table className="places-table">
+              <thead>
+                <tr>
+                  <th>Nombre</th>
+                  <th className="places-col-category">Categoría</th>
+                  <th>Dirección</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {visible.map(place => (
+                  <tr
+                    key={place.id}
+                    onClick={e => {
+                      // El enlace se encarga solo (y permite Ctrl+clic)
+                      if (!e.target.closest('a')) navigate(`/lugares/${place.id}`, { state: linkState })
+                    }}
+                  >
+                    <td>
+                      <div className="places-name">
+                        <Thumb place={place} />
+                        <Link to={`/lugares/${place.id}`} state={linkState}>{place.name}</Link>
+                      </div>
+                    </td>
+                    <td><CategoryBadge category={place.category} /></td>
+                    <td className="places-address" title={place.address}>{place.address || 'Sin dirección'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <Pagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onChange={goToPage} />
+          </>
+        )}
+      </div>
     </div>
   )
 }

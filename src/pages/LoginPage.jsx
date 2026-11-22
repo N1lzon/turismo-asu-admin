@@ -1,83 +1,119 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { loginRequest } from '../api/auth'
-import jahapaLogo from '../assets/jahapa-logo.png'
+import Field from '../components/ui/Field'
+import Icon from '../components/ui/Icon'
+import jahapaMark from '../assets/jahapa-mark.png'
+import photo from '../assets/panteon-heroes.webp'
 import './LoginPage.css'
 
 export default function LoginPage() {
+  const { token, expired, login } = useAuth()
+  const { state } = useLocation()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const { login } = useAuth()
-  const navigate = useNavigate()
+
+  useEffect(() => { document.title = 'Iniciar sesión · Jahapa Admin' }, [])
+
+  if (token) return <Navigate to={state?.from ?? '/'} replace />
 
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
     setLoading(true)
     try {
-      const token = await loginRequest(username, password)
-      login(token)
-      navigate('/', { replace: true })
+      login(await loginRequest(username, password))
     } catch (err) {
       setError(err.message)
-    } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="login-page">
-      <div className="login-card">
-        <div className="login-header">
-          <div className="login-logo">
-            <img src={jahapaLogo} alt="Jahapa" className="login-logo-img" />
-          </div>
-          <h1 className="login-title">Jahapa</h1>
-          <p className="login-subtitle">Panel de Administración</p>
+    <div className="login">
+      <aside className="login-hero">
+        <img src={photo} alt="" className="login-photo" />
+        <div className="login-hero-text">
+          <p className="login-tagline">Asunción,<br />lugar por lugar.</p>
+          <p className="login-caption">Panteón Nacional de los Héroes</p>
+          <p className="login-credit">Foto: Chipachyryry · Wikimedia Commons · CC0</p>
         </div>
+      </aside>
 
-        <form className="login-form" onSubmit={handleSubmit} noValidate>
-          <div className="form-group">
-            <label htmlFor="username">Usuario</label>
-            <input
-              id="username"
-              type="text"
-              value={username}
-              onChange={e => setUsername(e.target.value)}
-              autoComplete="username"
-              autoFocus
-              required
-              disabled={loading}
-            />
+      <main className="login-main">
+        <div className="login-box">
+          <div className="login-brand">
+            <img src={jahapaMark} alt="" />
+            <span>Jahapa</span>
           </div>
 
-          <div className="form-group">
-            <label htmlFor="password">Contraseña</label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-              disabled={loading}
-            />
-          </div>
+          <h1 className="login-title">Panel de administración</h1>
+          <p className="login-subtitle">Ingresá para gestionar lugares y rutas.</p>
 
-          {error && (
-            <div className="login-error" role="alert">
-              {error}
-            </div>
+          {expired && !error && (
+            <p className="ui-notice ui-notice--warn" role="status">
+              <Icon name="clock" />
+              Tu sesión venció. Ingresá de nuevo para seguir.
+            </p>
           )}
 
-          <button type="submit" className="login-btn" disabled={loading}>
-            {loading ? 'Iniciando sesión…' : 'Iniciar sesión'}
-          </button>
-        </form>
-      </div>
+          <form className="login-form" onSubmit={handleSubmit}>
+            <Field label="Usuario">
+              {props => (
+                <input
+                  {...props}
+                  value={username}
+                  onChange={e => setUsername(e.target.value)}
+                  autoComplete="username"
+                  autoFocus
+                  required
+                  readOnly={loading}
+                />
+              )}
+            </Field>
+
+            <Field label="Contraseña">
+              {props => (
+                <div className="login-password">
+                  <input
+                    {...props}
+                    type={visible ? 'text' : 'password'}
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                    required
+                    readOnly={loading}
+                  />
+                  <button
+                    type="button"
+                    className="ui-icon-btn"
+                    onClick={() => setVisible(v => !v)}
+                    aria-label="Mostrar contraseña"
+                    aria-pressed={visible}
+                  >
+                    <Icon name={visible ? 'eyeOff' : 'eye'} />
+                  </button>
+                </div>
+              )}
+            </Field>
+
+            {error && (
+              <p className="ui-notice ui-notice--error" role="alert">
+                <Icon name="alert" />
+                {error}
+              </p>
+            )}
+
+            <button type="submit" className="ui-btn ui-btn--primary login-submit" disabled={loading}>
+              {loading ? 'Iniciando sesión…' : 'Iniciar sesión'}
+            </button>
+          </form>
+        </div>
+      </main>
     </div>
   )
 }
