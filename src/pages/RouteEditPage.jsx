@@ -1,259 +1,171 @@
-import { useState, useEffect, useMemo } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { fetchRoute, updateRoute, deleteRoute } from '../api/routes'
+import { useFeedback } from '../context/FeedbackContext'
+import { deleteRoute, fetchRoute, updateRoute } from '../api/routes'
 import { fetchPlaces } from '../api/places'
-import './PlacesPage.css'
-import './PlaceEditPage.css'
+import useEditForm from '../hooks/useEditForm'
+import useResource from '../hooks/useResource'
+import EditorNotices from '../components/editor/EditorNotices'
+import SaveBar from '../components/editor/SaveBar'
+import UnsavedGuard from '../components/UnsavedGuard'
+import RouteMap from '../components/map/RouteMap'
+import Card from '../components/ui/Card'
+import Field from '../components/ui/Field'
+import Icon from '../components/ui/Icon'
+import PageHeader from '../components/ui/PageHeader'
+import { ErrorState, LoadingPage } from '../components/ui/States'
+import RouteStops from './RouteStops'
+import '../components/editor/Editor.css'
 import './RouteEditPage.css'
 
-const CATEGORY_META = {
-  gastronomia: { label: 'Gastronomía', className: 'badge--gastro' },
-  hoteles:     { label: 'Hoteles',     className: 'badge--hotel' },
-  lugares:     { label: 'Lugares',     className: 'badge--lugar' },
-}
-
-function CategoryBadge({ category }) {
-  const meta = CATEGORY_META[category] ?? { label: category, className: '' }
-  return <span className={`badge ${meta.className}`}>{meta.label}</span>
+const LABELS = {
+  name: 'Nombre',
+  description: 'Descripción',
+  start_time: 'Hora de inicio recomendada',
+  is_preset: 'Ruta predefinida',
+  place_ids: 'Paradas',
 }
 
 function toForm(route) {
   return {
-    name:        route.name ?? '',
+    name: route.name ?? '',
     description: route.description ?? '',
-    is_preset:   route.is_preset ?? false,
-    start_time:  route.start_time ? route.start_time.slice(0, 5) : '',
+    start_time: route.start_time?.slice(0, 5) ?? '',
+    is_preset: route.is_preset ?? false,
+    place_ids: (route.places ?? []).map(p => p.id),
   }
+}
+
+function validate(form) {
+  return form.name.trim() ? {} : { name: 'El nombre es obligatorio' }
+}
+
+function toPatch(form, changed) {
+  // El nombre va siempre: el backend responde 400 si no reconoce ningún campo
+  const body = { name: form.name.trim() }
+  if (changed.includes('description')) body.description = form.description.trim()
+  if (changed.includes('start_time')) body.start_time = form.start_time || null
+  if (changed.includes('is_preset')) body.is_preset = form.is_preset
+  if (changed.includes('place_ids')) body.place_ids = form.place_ids
+  return body
+}
+
+function RouteEditor({ initial, allPlaces }) {
+  const { token } = useAuth()
+  const { toast, confirm } = useFeedback()
+  const navigate = useNavigate()
+  const [route, setRoute] = useState(initial)
+  const leaving = useRef(false)
+
+  const { form, set, errors, error, ignored, saving, dirty, submit, discard, formRef } = useEditForm({
+    initial,
+    toForm,
+    validate,
+    save: (values, changed) => updateRoute(token, initial.id, toPatch(values, changed)),
+    refetch: async () => {
+      const fresh = await fetchRoute(token, initial.id)
+      setRoute(fresh)
+      return fresh
+    },
+  })
+
+  const placesById = useMemo(
+    () => new Map([...(route.places ?? []), ...allPlaces].map(p => [p.id, p])),
+    [route, allPlaces],
+  )
+  const stops = form.place_ids.map(id => placesById.get(id) ?? { id, name: `Lugar #${id}` })
+
+  async function handleDelete() {
+    const ok = await confirm({
+      title: 'Eliminar ruta',
+      message: `“${route.name}” se elimina. Sus lugares no se borran. Esta acción no se puede deshacer.`,
+      confirmLabel: 'Eliminar ruta',
+    })
+    if (!ok) return
+    try {
+      await deleteRoute(token, route.id)
+      leaving.current = true
+      toast('Ruta eliminada')
+      navigate('/rutas', { replace: true })
+    } catch (err) {
+      toast(`No se pudo eliminar: ${err.message}`, 'error')
+    }
+  }
+
+  return (
+    <div className="editor">
+      <PageHeader
+        title={route.name}
+        back={{ to: '/rutas', label: 'Rutas' }}
+        actions={
+          <button type="button" className="ui-btn ui-btn--danger-outline" onClick={handleDelete}>
+            <Icon name="trash" size={15} />
+            Eliminar
+          </button>
+        }
+      />
+
+      <form ref={formRef} className="editor-form" onSubmit={submit} noValidate>
+        <EditorNotices error={error} ignored={ignored} labels={LABELS} />
+
+        <div className="editor-grid">
+          <div className="editor-col">
+            <Card title="Información">
+              <fieldset className="ui-fieldset" disabled={saving}>
+                <div className="editor-fields">
+                  <Field label={LABELS.name} error={errors.name} className="editor-span">
+                    {props => <input {...props} value={form.name} required onChange={e => set({ name: e.target.value })} />}
+                  </Field>
+                  <Field label={LABELS.description} className="editor-span">
+                    {props => (
+                      <textarea
+                        {...props}
+                        rows={3}
+                        placeholder="Opcional"
+                        value={form.description}
+                        onChange={e => set({ description: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                  <Field label={LABELS.start_time}>
+                    {props => <input {...props} type="time" value={form.start_time} onChange={e => set({ start_time: e.target.value })} />}
+                  </Field>
+                  <label className="route-preset">
+                    <input type="checkbox" checked={form.is_preset} onChange={e => set({ is_preset: e.target.checked })} />
+                    Ruta predefinida de la app
+                  </label>
+                </div>
+              </fieldset>
+            </Card>
+
+            <Card title={`Paradas (${stops.length})`} subtitle="Arrastrá o usá las flechas para cambiar el orden">
+              <RouteStops stops={stops} allPlaces={allPlaces} disabled={saving} onChange={ids => set({ place_ids: ids })} />
+            </Card>
+          </div>
+
+          <Card className="route-map-card" title="Recorrido" subtitle="Orden de visita en línea recta, no sigue las calles">
+            <RouteMap stops={stops} className="route-map" />
+          </Card>
+        </div>
+
+        <SaveBar dirty={dirty} saving={saving} onDiscard={discard} />
+      </form>
+
+      <UnsavedGuard when={dirty} bypass={leaving} />
+    </div>
+  )
 }
 
 export default function RouteEditPage() {
   const { id } = useParams()
   const { token } = useAuth()
-  const navigate = useNavigate()
+  const { data, error, reload } = useResource(useCallback(async () => {
+    const [route, places] = await Promise.all([fetchRoute(token, id), fetchPlaces(token)])
+    return { route, places }
+  }, [token, id]))
 
-  const [route, setRoute]           = useState(null)
-  const [form, setForm]             = useState(null)
-  const [placesInRoute, setPlacesInRoute] = useState([])
-  const [allPlaces, setAllPlaces]   = useState([])
-  const [loading, setLoading]       = useState(true)
-  const [saving, setSaving]         = useState(false)
-  const [error, setError]           = useState(null)
-  const [success, setSuccess]       = useState(false)
-  const [search, setSearch]         = useState('')
-  const [selectedId, setSelectedId] = useState('')
-
-  useEffect(() => {
-    Promise.all([fetchRoute(token, id), fetchPlaces(token)])
-      .then(([r, places]) => {
-        setRoute(r)
-        setForm(toForm(r))
-        setPlacesInRoute(r.places ?? [])
-        setAllPlaces(places)
-      })
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false))
-  }, [token, id])
-
-  function set(field, value) {
-    setForm(f => ({ ...f, [field]: value }))
-    setSuccess(false)
-  }
-
-  const available = useMemo(() => {
-    const inRouteIds = new Set(placesInRoute.map(p => p.id))
-    const q = search.toLowerCase()
-    return allPlaces.filter(p =>
-      !inRouteIds.has(p.id) &&
-      (p.name.toLowerCase().includes(q) || (p.address ?? '').toLowerCase().includes(q))
-    )
-  }, [allPlaces, placesInRoute, search])
-
-  function handleAdd() {
-    const place = allPlaces.find(p => p.id === parseInt(selectedId))
-    if (!place) return
-    setPlacesInRoute(prev => [...prev, place])
-    setSelectedId('')
-    setSearch('')
-    setSuccess(false)
-  }
-
-  function handleRemove(placeId) {
-    setPlacesInRoute(prev => prev.filter(p => p.id !== placeId))
-    setSuccess(false)
-  }
-
-  async function handleSave(e) {
-    e.preventDefault()
-    setError(null)
-    setSaving(true)
-    try {
-      await updateRoute(token, id, {
-        name:        form.name,
-        description: form.description || null,
-        is_preset:   form.is_preset,
-        start_time:  form.start_time || null,
-        place_ids:   placesInRoute.map(p => p.id),
-      })
-      setSuccess(true)
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function handleDelete() {
-    if (!window.confirm(`¿Eliminar "${route.name}"? Esta acción no se puede deshacer.`)) return
-    try {
-      await deleteRoute(token, id)
-      navigate('/rutas', { replace: true })
-    } catch (e) {
-      setError(e.message)
-    }
-  }
-
-  if (loading) return <p className="state-msg">Cargando…</p>
-  if (!form)   return <p className="state-msg state-msg--error">{error ?? 'Ruta no encontrada'}</p>
-
-  return (
-    <div className="edit-page">
-
-      <div className="edit-header">
-        <button className="back-btn" onClick={() => navigate('/rutas')}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
-          Rutas
-        </button>
-
-        <h1 className="edit-title">{route.name}</h1>
-
-        <div className="edit-actions">
-          <button className="btn-delete" onClick={handleDelete}>Eliminar</button>
-          <button className="btn-save" onClick={handleSave} disabled={saving} form="route-form">
-            {saving ? 'Guardando…' : 'Guardar'}
-          </button>
-        </div>
-      </div>
-
-      {error   && <div className="alert alert--error">{error}</div>}
-      {success && <div className="alert alert--success">Cambios guardados.</div>}
-
-      <div className="edit-grid route-grid">
-
-        {/* ── Info form ── */}
-        <div className="edit-col">
-          <form id="route-form" className="edit-card" onSubmit={handleSave}>
-            <p className="card-title">Información</p>
-
-            <div className="field">
-              <label>Nombre</label>
-              <input value={form.name} onChange={e => set('name', e.target.value)} required />
-            </div>
-
-            <div className="field">
-              <label>Descripción</label>
-              <textarea
-                className="route-textarea"
-                value={form.description}
-                onChange={e => set('description', e.target.value)}
-                placeholder="Opcional"
-                rows={4}
-              />
-            </div>
-
-            <div className="field">
-              <label>Hora de inicio recomendada</label>
-              <input
-                type="time"
-                value={form.start_time}
-                onChange={e => set('start_time', e.target.value)}
-              />
-            </div>
-
-            <label className="route-preset-toggle">
-              <input
-                type="checkbox"
-                checked={form.is_preset}
-                onChange={e => set('is_preset', e.target.checked)}
-              />
-              Ruta predefinida de la app
-            </label>
-          </form>
-        </div>
-
-        {/* ── Places panel ── */}
-        <div className="edit-col">
-          <div className="edit-card">
-            <p className="card-title">Lugares en esta ruta ({placesInRoute.length})</p>
-
-            {/* Current places list */}
-            {placesInRoute.length === 0 ? (
-              <p className="no-photos">Sin lugares asignados</p>
-            ) : (
-              <ul className="route-places-list">
-                {placesInRoute.map((p, i) => (
-                  <li key={p.id} className="route-place-item">
-                    <span className="route-place-order">{i + 1}</span>
-                    <span className="route-place-id">#{p.id}</span>
-                    <span className="route-place-name">{p.name}</span>
-                    <CategoryBadge category={p.category} />
-                    <button
-                      className="route-place-remove"
-                      onClick={() => handleRemove(p.id)}
-                      title="Quitar de la ruta"
-                      type="button"
-                    >
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-                        <line x1="18" y1="6" x2="6" y2="18" />
-                        <line x1="6" y1="6" x2="18" y2="18" />
-                      </svg>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {/* Add place */}
-            <div className="route-add-section">
-              <p className="card-title" style={{ marginBottom: 6 }}>Agregar lugar</p>
-              <input
-                className="route-search-input"
-                placeholder="Buscar lugar…"
-                value={search}
-                onChange={e => { setSearch(e.target.value); setSelectedId('') }}
-              />
-              {search && available.length > 0 && (
-                <ul className="route-suggestions">
-                  {available.slice(0, 8).map(p => (
-                    <li
-                      key={p.id}
-                      className={`route-suggestion-item${selectedId === String(p.id) ? ' selected' : ''}`}
-                      onClick={() => setSelectedId(String(p.id))}
-                    >
-                      <span className="route-place-name">{p.name}</span>
-                      <CategoryBadge category={p.category} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {search && available.length === 0 && (
-                <p className="route-no-results">Sin resultados</p>
-              )}
-              <button
-                className="route-add-btn"
-                type="button"
-                onClick={handleAdd}
-                disabled={!selectedId}
-              >
-                Agregar
-              </button>
-            </div>
-          </div>
-        </div>
-
-      </div>
-    </div>
-  )
+  if (error) return <ErrorState title="No se pudo abrir la ruta" error={error} onRetry={reload} />
+  if (!data) return <LoadingPage label="Cargando ruta…" />
+  return <RouteEditor key={id} initial={data.route} allPlaces={data.places} />
 }

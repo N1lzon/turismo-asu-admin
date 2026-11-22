@@ -1,135 +1,167 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { useNavigate } from 'react-router-dom'
-import { fetchRoutes, createRoute } from '../api/routes'
-import './PlacesPage.css'
+import { createRoute, fetchRoutes } from '../api/routes'
+import { fetchPlaces } from '../api/places'
+import useResource from '../hooks/useResource'
+import { hasCoords, normalize, plural } from '../lib/format'
+import RouteMap from '../components/map/RouteMap'
+import Dialog from '../components/ui/Dialog'
+import Field from '../components/ui/Field'
+import Icon from '../components/ui/Icon'
+import PageHeader from '../components/ui/PageHeader'
+import Pagination from '../components/ui/Pagination'
+import { EmptyState, ErrorState, LoadingPage } from '../components/ui/States'
 import './RoutesPage.css'
 
-export default function RoutesPage() {
+// Cada tarjeta monta un mapa: no conviene mostrar muchas a la vez
+const PAGE_SIZE = 9
+
+function RouteCard({ route, placesById }) {
+  // GET /admin/routes no trae coordenadas
+  const stops = (route.places ?? []).map(p => placesById.get(p.id) ?? p)
+
+  return (
+    <li className="ui-card route-card">
+      {stops.some(hasCoords) ? (
+        <RouteMap stops={stops} preview className="route-card-map" />
+      ) : (
+        <div className="route-card-map route-card-map--empty">
+          <Icon name="route" size={28} />
+          {stops.length ? 'Mapa no disponible' : 'Sin paradas todavía'}
+        </div>
+      )}
+
+      <div className="route-card-body">
+        <h2 className="route-card-title">
+          <Link to={`/rutas/${route.id}`}>{route.name}</Link>
+        </h2>
+        <p className="route-card-desc">{route.description || 'Sin descripción'}</p>
+        <div className="route-card-meta">
+          <span><Icon name="pin" size={14} />{plural(stops.length, 'parada', 'paradas')}</span>
+          {route.start_time && <span><Icon name="clock" size={14} />{route.start_time.slice(0, 5)}</span>}
+          {route.is_preset && <span className="ui-badge ui-badge--brand">Predefinida</span>}
+        </div>
+      </div>
+    </li>
+  )
+}
+
+function CreateRouteDialog({ onClose }) {
   const { token } = useAuth()
   const navigate = useNavigate()
-  const [routes, setRoutes] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-  const [search, setSearch] = useState('')
+  const [name, setName] = useState('')
   const [creating, setCreating] = useState(false)
-  const [newName, setNewName] = useState('')
-  const [createError, setCreateError] = useState(null)
+  const [error, setError] = useState(null)
 
-  useEffect(() => {
-    fetchRoutes(token)
-      .then(setRoutes)
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false))
-  }, [token])
-
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase()
-    return routes.filter(r =>
-      r.name.toLowerCase().includes(q) ||
-      (r.description ?? '').toLowerCase().includes(q)
-    )
-  }, [routes, search])
-
-  async function handleCreate(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
-    if (!newName.trim()) return
-    setCreateError(null)
+    if (!name.trim()) return
+    setError(null)
     setCreating(true)
     try {
-      const { id } = await createRoute(token, { name: newName.trim() })
+      const { id } = await createRoute(token, { name: name.trim() })
       navigate(`/rutas/${id}`)
-    } catch (e) {
-      setCreateError(e.message)
+    } catch (err) {
+      setError(err.message)
       setCreating(false)
     }
   }
 
   return (
-    <div className="places-page">
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Rutas</h1>
-          {!loading && !error && (
-            <p className="page-subtitle">{filtered.length} de {routes.length} registros</p>
+    <Dialog title="Nueva ruta" onClose={onClose}>
+      <form onSubmit={handleSubmit}>
+        <Field label="Nombre" error={error} hint="Después le agregás las paradas.">
+          {props => (
+            <input
+              {...props}
+              value={name}
+              onChange={e => { setName(e.target.value); setError(null) }}
+              placeholder="Ej. Centro histórico"
+              data-autofocus
+            />
           )}
-        </div>
-        <form className="create-form" onSubmit={handleCreate}>
-          <input
-            className="create-input"
-            placeholder="Nombre de nueva ruta…"
-            value={newName}
-            onChange={e => { setNewName(e.target.value); setCreateError(null) }}
-          />
-          <button className="btn-create" type="submit" disabled={creating || !newName.trim()}>
-            {creating ? '…' : 'Nueva ruta'}
+        </Field>
+        <div className="ui-dialog-actions">
+          <button type="button" className="ui-btn ui-btn--secondary" onClick={onClose}>Cancelar</button>
+          <button type="submit" className="ui-btn ui-btn--primary" disabled={creating || !name.trim()}>
+            {creating ? 'Creando…' : 'Crear ruta'}
           </button>
-          {createError && <span className="create-error">{createError}</span>}
-        </form>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+export default function RoutesPage() {
+  const { token } = useAuth()
+  const { data, error, reload } = useResource(useCallback(async () => {
+    const [routes, places] = await Promise.all([
+      fetchRoutes(token),
+      // Solo alimenta los mini mapas: si falla, la lista igual sirve
+      fetchPlaces(token).catch(() => []),
+    ])
+    return { routes, placesById: new Map(places.map(p => [p.id, p])) }
+  }, [token]))
+
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [creating, setCreating] = useState(false)
+
+  const filtered = useMemo(() => {
+    const q = normalize(search)
+    return (data?.routes ?? []).filter(r => normalize(r.name).includes(q) || normalize(r.description).includes(q))
+  }, [data, search])
+
+  if (error) return <ErrorState title="No se pudieron cargar las rutas" error={error} onRetry={reload} />
+  if (!data) return <LoadingPage label="Cargando rutas…" />
+
+  const { routes, placesById } = data
+  const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
+  return (
+    <div className="ui-page">
+      <PageHeader
+        title="Rutas"
+        subtitle={search
+          ? `${filtered.length} de ${plural(routes.length, 'ruta', 'rutas')}`
+          : plural(routes.length, 'ruta', 'rutas')}
+        actions={
+          <button type="button" className="ui-btn ui-btn--primary" onClick={() => setCreating(true)}>
+            <Icon name="plus" size={16} />
+            Nueva ruta
+          </button>
+        }
+      />
+
+      <div className="ui-search routes-search">
+        <Icon name="search" size={16} />
+        <input
+          type="search"
+          className="ui-input"
+          aria-label="Buscar por nombre o descripción"
+          placeholder="Buscar por nombre o descripción…"
+          value={search}
+          onChange={e => { setSearch(e.target.value); setPage(1) }}
+        />
       </div>
 
-      <div className="toolbar">
-        <div className="search-wrapper">
-          <svg className="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-          <input
-            type="search"
-            className="search-input"
-            placeholder="Buscar por nombre o descripción…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
+      {filtered.length === 0 ? (
+        <div className="ui-card">
+          <EmptyState icon="route" title={routes.length ? 'Ninguna ruta coincide' : 'Todavía no hay rutas'}>
+            {routes.length ? 'Probá con otra búsqueda.' : 'Creá la primera con “Nueva ruta”.'}
+          </EmptyState>
         </div>
-      </div>
-
-      {loading && <p className="state-msg">Cargando…</p>}
-      {error   && <p className="state-msg state-msg--error">Error: {error}</p>}
-
-      {!loading && !error && filtered.length === 0 && (
-        <p className="state-msg">No se encontraron resultados.</p>
+      ) : (
+        <>
+          <ul className="routes-grid">
+            {visible.map(route => <RouteCard key={route.id} route={route} placesById={placesById} />)}
+          </ul>
+          <Pagination page={page} pageSize={PAGE_SIZE} total={filtered.length} onChange={setPage} />
+        </>
       )}
 
-      {!loading && !error && filtered.length > 0 && (
-        <div className="table-wrapper">
-          <table className="places-table">
-            <thead>
-              <tr>
-                <th>Nombre</th>
-                <th>Descripción</th>
-                <th>Hora inicio</th>
-                <th>Lugares</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(route => (
-                <tr key={route.id} className="tr-clickable" onClick={() => navigate(`/rutas/${route.id}`)}>
-                  <td>
-                    <div className="route-name-cell">
-                      <span className="place-name">{route.name}</span>
-                      {route.is_preset && <span className="badge badge--preset">Predefinida</span>}
-                    </div>
-                  </td>
-                  <td className="td-address">
-                    {route.description ?? <span className="no-data">—</span>}
-                  </td>
-                  <td className="td-phone">
-                    {route.start_time
-                      ? route.start_time.slice(0, 5)
-                      : <span className="no-data">—</span>}
-                  </td>
-                  <td>
-                    {route.places?.length != null
-                      ? <span className="route-count">{route.places.length}</span>
-                      : <span className="no-data">—</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {creating && <CreateRouteDialog onClose={() => setCreating(false)} />}
     </div>
   )
 }

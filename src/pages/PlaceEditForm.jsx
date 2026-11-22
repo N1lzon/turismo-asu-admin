@@ -1,275 +1,164 @@
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { fetchPlace, updatePlace, deletePlace, uploadPhoto, deletePhoto } from '../api/places'
+import { useFeedback } from '../context/FeedbackContext'
+import { deletePlace, fetchPlace, updatePlace } from '../api/places'
+import useEditForm from '../hooks/useEditForm'
+import useResource from '../hooks/useResource'
+import { CATEGORIES } from '../lib/categories'
+import { hasCoords } from '../lib/format'
+import { PLACE_LABELS, samePlaceValue, toPlaceForm, toPlacePatch, validatePlace } from '../lib/placeForm'
+import EditorNotices from '../components/editor/EditorNotices'
+import SaveBar from '../components/editor/SaveBar'
+import UnsavedGuard from '../components/UnsavedGuard'
+import LocationPicker from '../components/map/LocationPicker'
+import Card from '../components/ui/Card'
+import Field from '../components/ui/Field'
+import Icon from '../components/ui/Icon'
+import { ErrorState, LoadingPage } from '../components/ui/States'
+import PlacePhotos from './PlacePhotos'
+import '../components/editor/Editor.css'
 import './PlaceEditPage.css'
 
-const CATEGORIES = [
-  { value: 'gastronomia', label: 'Gastronomía' },
-  { value: 'hoteles',     label: 'Hoteles' },
-  { value: 'lugares',     label: 'Lugares' },
-]
-
-function toForm(place) {
-  return {
-    name:          place.name ?? '',
-    category:      place.category ?? 'gastronomia',
-    address:       place.address ?? '',
-    phone:         place.phone ?? '',
-    website:       place.website ?? '',
-    rating:        place.rating ?? '',
-    total_ratings: place.total_ratings ?? '',
-    lat:           place.lat ?? '',
-    lng:           place.lng ?? '',
-  }
-}
-
-export default function PlaceEditForm({ id, backLabel = 'Lugares', onBack, onDeleted, onSaved }) {
+function PlaceEditor({ initial, renderHeader, onDeleted, onSaved, onDirtyChange }) {
   const { token } = useAuth()
+  const { toast, confirm } = useFeedback()
+  const [place, setPlace] = useState(initial)
+  const leaving = useRef(false)
 
-  const [place, setPlace]     = useState(null)
-  const [form, setForm]       = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [saving, setSaving]   = useState(false)
-  const [error, setError]     = useState(null)
-  const [success, setSuccess] = useState(false)
-  const [uploading, setUploading] = useState(false)
+  const { form, set, errors, error, ignored, saving, dirty, submit, discard, formRef } = useEditForm({
+    initial,
+    toForm: toPlaceForm,
+    validate: validatePlace,
+    save: (values, changed) => updatePlace(token, initial.id, toPlacePatch(values, changed)),
+    refetch: async () => {
+      const fresh = await fetchPlace(token, initial.id)
+      setPlace(fresh)
+      return fresh
+    },
+    sameValue: samePlaceValue,
+    onSaved,
+  })
 
-  const fileRef = useRef(null)
-
-  useEffect(() => {
-    fetchPlace(token, id)
-      .then(p => { setPlace(p); setForm(toForm(p)) })
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false))
-  }, [token, id])
-
-  function set(field, value) {
-    setForm(f => ({ ...f, [field]: value }))
-    setSuccess(false)
-  }
-
-  async function handleSave(e) {
-    e.preventDefault()
-    setError(null)
-    setSaving(true)
-    try {
-      const body = {
-        name:     form.name,
-        category: form.category,
-        address:  form.address  || null,
-        phone:    form.phone    || null,
-        website:  form.website  || null,
-        rating:        form.rating        !== '' ? parseFloat(form.rating)        : null,
-        total_ratings: form.total_ratings !== '' ? parseInt(form.total_ratings)   : null,
-      }
-      if (form.lat !== '' && form.lng !== '') {
-        body.lat = parseFloat(form.lat)
-        body.lng = parseFloat(form.lng)
-      }
-      await updatePlace(token, id, body)
-      setSuccess(true)
-      onSaved?.()
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setSaving(false)
-    }
-  }
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
 
   async function handleDelete() {
-    if (!window.confirm(`¿Eliminar "${place.name}"? Esta acción no se puede deshacer.`)) return
+    const ok = await confirm({
+      title: 'Eliminar lugar',
+      message: `“${place.name}” se elimina junto con sus fotos y sale de las rutas que lo incluyen. Esta acción no se puede deshacer.`,
+      confirmLabel: 'Eliminar lugar',
+    })
+    if (!ok) return
     try {
-      await deletePlace(token, id)
-      onDeleted?.()
-    } catch (e) {
-      setError(e.message)
+      await deletePlace(token, place.id)
+      leaving.current = true
+      toast('Lugar eliminado')
+      onDeleted()
+    } catch (err) {
+      toast(`No se pudo eliminar: ${err.message}`, 'error')
     }
   }
 
-  async function handleUpload(e) {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setUploading(true)
-    setError(null)
-    try {
-      const { url } = await uploadPhoto(token, id, file)
-      setPlace(p => ({ ...p, photos: [...p.photos, url] }))
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setUploading(false)
-      e.target.value = ''
-    }
-  }
+  const input = (key, inputProps) => props => (
+    <input {...props} {...inputProps} value={form[key]} onChange={e => set({ [key]: e.target.value })} />
+  )
 
-  async function handleDeletePhoto(url) {
-    if (!window.confirm('¿Eliminar esta foto?')) return
-    try {
-      await deletePhoto(token, id, url)
-      setPlace(p => ({ ...p, photos: p.photos.filter(u => u !== url) }))
-    } catch (e) {
-      setError(e.message)
-    }
-  }
+  const actions = (
+    <>
+      {hasCoords(place) && (
+        <a
+          className="ui-btn ui-btn--secondary"
+          href={`https://maps.google.com/?q=${encodeURIComponent(place.name)}&ll=${place.lat},${place.lng}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <Icon name="external" size={15} />
+          Ver en mapa
+        </a>
+      )}
+      <button type="button" className="ui-btn ui-btn--danger-outline" onClick={handleDelete}>
+        <Icon name="trash" size={15} />
+        Eliminar
+      </button>
+    </>
+  )
 
-  if (loading) return <p className="state-msg">Cargando…</p>
-  if (!form)   return <p className="state-msg state-msg--error">{error ?? 'Lugar no encontrado'}</p>
+  // Una categoría importada fuera de la lista se muestra tal cual, no como Gastronomía
+  const knownCategory = CATEGORIES.some(c => c.key === form.category)
 
   return (
-    <div className="edit-page">
+    <div className="editor">
+      {renderHeader(place, actions)}
 
-      {/* ── Header ────────────────────────────────── */}
-      <div className="edit-header">
-        <button className="back-btn" onClick={onBack}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <polyline points="15 18 9 12 15 6" />
-          </svg>
-          {backLabel}
-        </button>
+      {/* noValidate: los errores los mostramos junto a cada campo */}
+      <form ref={formRef} className="editor-form" onSubmit={submit} noValidate>
+        <EditorNotices error={error} ignored={ignored} labels={PLACE_LABELS} />
 
-        <h1 className="edit-title">{place.name}</h1>
-
-        <div className="edit-actions">
-          {place.lat && place.lng && (
-            <a
-              className="btn-map"
-              href={`https://maps.google.com/?q=${encodeURIComponent(place.name)}&ll=${place.lat},${place.lng}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
-                <circle cx="12" cy="9" r="2.5" />
-              </svg>
-              Ver en mapa
-            </a>
-          )}
-          <button className="btn-delete" onClick={handleDelete}>Eliminar</button>
-          <button className="btn-save" onClick={handleSave} disabled={saving} form="edit-form">
-            {saving ? 'Guardando…' : 'Guardar'}
-          </button>
-        </div>
-      </div>
-
-      {error   && <div className="alert alert--error">{error}</div>}
-      {success && <div className="alert alert--success">Cambios guardados.</div>}
-
-      <div className="edit-grid">
-
-        {/* ── Form ──────────────────────────────────── */}
-        <div className="edit-col">
-          <form id="edit-form" className="edit-card" onSubmit={handleSave}>
-            <p className="card-title">Información</p>
-
-            <div className="field-row">
-              <div className="field field--grow">
-                <label>Nombre</label>
-                <input value={form.name} onChange={e => set('name', e.target.value)} required />
-              </div>
-              <div className="field">
-                <label>Categoría</label>
-                <select value={form.category} onChange={e => set('category', e.target.value)}>
-                  {CATEGORIES.map(c => (
-                    <option key={c.value} value={c.value}>{c.label}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="field">
-              <label>Dirección</label>
-              <input value={form.address} onChange={e => set('address', e.target.value)} placeholder="Opcional" />
-            </div>
-
-            <div className="field-row">
-              <div className="field field--grow">
-                <label>Teléfono</label>
-                <input value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="Opcional" />
-              </div>
-              <div className="field field--grow">
-                <label>Sitio web</label>
-                <input value={form.website} onChange={e => set('website', e.target.value)} placeholder="Opcional" type="url" />
-              </div>
-            </div>
-
-            <p className="card-title" style={{ marginTop: 8 }}>Ubicación y métricas</p>
-
-            <div className="field-row">
-              <div className="field field--grow">
-                <label>Latitud</label>
-                <input value={form.lat} onChange={e => set('lat', e.target.value)} type="number" step="any" placeholder="ej. -25.2867" />
-              </div>
-              <div className="field field--grow">
-                <label>Longitud</label>
-                <input value={form.lng} onChange={e => set('lng', e.target.value)} type="number" step="any" placeholder="ej. -57.647" />
-              </div>
-            </div>
-
-            <div className="field-row">
-              <div className="field field--grow">
-                <label>Rating</label>
-                <input value={form.rating} onChange={e => set('rating', e.target.value)} type="number" step="0.1" min="0" max="5" placeholder="0.0 – 5.0" />
-              </div>
-              <div className="field field--grow">
-                <label>Total de valoraciones</label>
-                <input value={form.total_ratings} onChange={e => set('total_ratings', e.target.value)} type="number" min="0" placeholder="0" />
-              </div>
-            </div>
-          </form>
-        </div>
-
-        {/* ── Photos ────────────────────────────────── */}
-        <div className="edit-col">
-          <div className="edit-card">
-            <p className="card-title">Fotos</p>
-
-            <div className="photo-grid">
-              {place.photos.map(url => (
-                <div key={url} className="photo-item">
-                  <img src={url} alt="" />
-                  <button
-                    className="photo-delete"
-                    onClick={() => handleDeletePhoto(url)}
-                    title="Eliminar foto"
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-                      <line x1="18" y1="6" x2="6" y2="18" />
-                      <line x1="6" y1="6" x2="18" y2="18" />
-                    </svg>
-                  </button>
+        <div className="editor-grid">
+          <div className="editor-col">
+            <Card title="Información">
+              <fieldset className="ui-fieldset" disabled={saving}>
+                <div className="editor-fields">
+                  <Field label={PLACE_LABELS.name} error={errors.name} className="editor-span">
+                    {input('name', { required: true })}
+                  </Field>
+                  <Field label={PLACE_LABELS.category}>
+                    {props => (
+                      <select {...props} value={form.category} onChange={e => set({ category: e.target.value })}>
+                        {!knownCategory && <option value={form.category} disabled>{form.category || 'Sin categoría'}</option>}
+                        {CATEGORIES.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
+                      </select>
+                    )}
+                  </Field>
+                  <Field label={PLACE_LABELS.phone}>
+                    {input('phone', { type: 'tel', placeholder: 'Opcional' })}
+                  </Field>
+                  <Field label={PLACE_LABELS.address} className="editor-span">
+                    {input('address', { placeholder: 'Opcional' })}
+                  </Field>
+                  <Field label={PLACE_LABELS.website} error={errors.website} className="editor-span">
+                    {input('website', { inputMode: 'url', placeholder: 'Opcional' })}
+                  </Field>
+                  <Field label={PLACE_LABELS.rating} error={errors.rating}>
+                    {input('rating', { type: 'number', step: '0.1', min: '0', max: '5', placeholder: '0.0 – 5.0' })}
+                  </Field>
+                  <Field label={PLACE_LABELS.total_ratings} error={errors.total_ratings}>
+                    {input('total_ratings', { type: 'number', step: '1', min: '0', placeholder: '0' })}
+                  </Field>
                 </div>
-              ))}
+              </fieldset>
+            </Card>
 
-              <button
-                className="photo-upload-btn"
-                onClick={() => fileRef.current?.click()}
-                disabled={uploading}
-              >
-                {uploading ? (
-                  '…'
-                ) : (
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                  </svg>
-                )}
-              </button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="file-input"
-                onChange={handleUpload}
-              />
-            </div>
-
-            {place.photos.length === 0 && !uploading && (
-              <p className="no-photos">Sin fotos</p>
-            )}
+            <PlacePhotos place={place} onChanged={onSaved} />
           </div>
+
+          <Card title="Ubicación" subtitle="Arrastrá el pin o hacé clic en el mapa">
+            <LocationPicker lat={form.lat} lng={form.lng} disabled={saving} onChange={set} />
+            <fieldset className="ui-fieldset place-coords" disabled={saving}>
+              <div className="editor-fields">
+                <Field label={PLACE_LABELS.lat} error={errors.lat}>
+                  {input('lat', { type: 'number', step: 'any', placeholder: 'ej. -25.2867' })}
+                </Field>
+                <Field label={PLACE_LABELS.lng} error={errors.lng}>
+                  {input('lng', { type: 'number', step: 'any', placeholder: 'ej. -57.647' })}
+                </Field>
+              </div>
+            </fieldset>
+          </Card>
         </div>
 
-      </div>
+        <SaveBar dirty={dirty} saving={saving} onDiscard={discard} />
+      </form>
+
+      <UnsavedGuard when={dirty} bypass={leaving} />
     </div>
   )
+}
+
+export default function PlaceEditForm({ id, ...props }) {
+  const { token } = useAuth()
+  const { data, error, reload } = useResource(useCallback(() => fetchPlace(token, id), [token, id]))
+
+  if (error) return <ErrorState title="No se pudo abrir el lugar" error={error} onRetry={reload} />
+  if (!data) return <LoadingPage label="Cargando lugar…" />
+  return <PlaceEditor key={id} initial={data} {...props} />
 }

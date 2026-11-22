@@ -1,33 +1,43 @@
-import { useEffect } from 'react'
+import { useCallback, useRef } from 'react'
+import { useFeedback } from '../context/FeedbackContext'
 import PlaceEditForm from './PlaceEditForm'
+import Dialog from '../components/ui/Dialog'
 import './PlaceEditModal.css'
 
 export default function PlaceEditModal({ id, onClose, onDeleted, onSaved }) {
-  useEffect(() => {
-    function handleKey(e) {
-      if (e.key === 'Escape') onClose()
+  const { confirm } = useFeedback()
+  const dirty = useRef(false)
+  const trackDirty = useCallback(value => { dirty.current = value }, [])
+
+  async function handleClose() {
+    if (dirty.current) {
+      const discard = await confirm({
+        title: 'Cambios sin guardar',
+        message: 'Si cerrás ahora, se pierden los cambios que hiciste.',
+        confirmLabel: 'Cerrar sin guardar',
+        cancelLabel: 'Seguir editando',
+      })
+      if (!discard) return
     }
-    window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
-  }, [onClose])
+    onClose()
+  }
 
   return (
-    <div className="pem-overlay" onClick={onClose}>
-      <div className="pem-panel" onClick={e => e.stopPropagation()}>
-        <button className="pem-close" onClick={onClose} aria-label="Cerrar">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
+    <Dialog title="Editar lugar" size="lg" onClose={handleClose}>
+      <div className="pem-content">
         <PlaceEditForm
           id={id}
-          backLabel="Cerrar"
-          onBack={onClose}
+          renderHeader={(place, actions) => (
+            <div className="pem-header">
+              <h3 className="pem-name">{place.name}</h3>
+              <div className="ui-header-actions">{actions}</div>
+            </div>
+          )}
           onSaved={onSaved}
+          onDirtyChange={trackDirty}
           onDeleted={() => { onDeleted?.(); onClose() }}
         />
       </div>
-    </div>
+    </Dialog>
   )
 }
