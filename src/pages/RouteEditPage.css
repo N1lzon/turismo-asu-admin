@@ -35,7 +35,7 @@
   cursor: grab;
 }
 .stop--dragged { opacity: .4; }
-.stop--over { border-color: var(--tc-500); background: var(--tc-50); }
+.stop--over { border-color: var(--tc-500); }
 .stop-grip { color: var(--text-3); flex-shrink: 0; }
 .stop-number {
   display: grid;
@@ -44,8 +44,8 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: var(--tc-500);
-  color: #fff;
+  background: var(--tc-50);
+  color: var(--tc-700);
   font-size: 12px;
   font-weight: 700;
 }
@@ -87,5 +87,5 @@
   text-align: left;
   cursor: pointer;
 }
-.stops-suggestion:hover { background: var(--tc-50); }
+.stops-suggestion:hover { background: var(--hover); }
 .stops-suggestion-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }

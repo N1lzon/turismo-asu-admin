@@ -16,7 +16,7 @@
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: var(--r-sm);
-  background: #EEE7E3;
+  background: var(--muted);
 }
 .photos-item--cover { grid-column: span 2; grid-row: span 2; }
 .photos-item img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -26,8 +26,8 @@
   left: 8px;
   padding: 3px 9px;
   border-radius: 20px;
-  background: var(--tc-900);
-  color: #fff;
+  background: var(--surface);
+  color: var(--text);
   font-size: 11px;
   font-weight: 650;
 }
@@ -42,11 +42,10 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 0;
   border-radius: 50%;
   background: #fff;
   color: var(--bad);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 30%);
+  border: 1px solid var(--line);
   cursor: pointer;
 }
 .photos-delete:hover { background: var(--bad); color: #fff; }
@@ -58,12 +57,12 @@
   gap: 8px;
   width: 100%;
   padding: 26px 16px;
-  border: 1.5px dashed var(--tc-300);
+  border: 1px dashed var(--line-input);
   border-radius: var(--r-sm);
-  background: var(--tc-50);
-  color: var(--tc-700);
+  background: var(--surface);
+  color: var(--text-3);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
 }
-.photos-empty:hover:not(:disabled) { background: var(--tc-100); }
+.photos-empty:hover:not(:disabled) { background: var(--hover); }

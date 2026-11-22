@@ -77,7 +77,7 @@ export default function TestPage() {
                 center={point}
                 radius={8}
                 bubblingMouseEvents={false}
-                pathOptions={{ color: '#fff', fillColor: '#3B1A11', fillOpacity: 1, weight: 3 }}
+                pathOptions={{ color: '#fff', fillColor: '#262626', fillOpacity: 1, weight: 3 }}
               >
                 <Popup>
                   Punto de búsqueda<br />

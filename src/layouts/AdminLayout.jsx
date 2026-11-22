@@ -27,10 +27,7 @@ export default function AdminLayout() {
       <aside className="sidebar">
         <Link to="/" className="sidebar-brand">
           <img src={jahapaMark} alt="" className="sidebar-brand-logo" />
-          <span>
-            <strong>Jahapa</strong>
-            <small>Administración</small>
-          </span>
+          Jahapa
         </Link>
 
         <nav aria-label="Principal" className="sidebar-nav">

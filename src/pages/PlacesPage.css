@@ -11,8 +11,8 @@
   gap: 8px;
   min-height: 34px;
   padding: 5px 13px;
-  border: 1px solid var(--line-input);
-  border-radius: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
   background: var(--surface);
   color: var(--text-2);
   font: inherit;
@@ -20,8 +20,8 @@
   font-weight: 600;
   cursor: pointer;
 }
-.places-chip:hover { background: var(--tc-50); }
-.places-chip[aria-pressed='true'] { border-color: var(--tc-900); background: var(--tc-900); color: #fff; }
+.places-chip:hover { background: var(--hover); }
+.places-chip[aria-pressed='true'] { border-color: var(--tc-200); background: var(--tc-50); color: var(--tc-700); }
 .places-chip-count { font-weight: 400; font-variant-numeric: tabular-nums; }
 
 /* ── Tabla ───────────────────────────────── */
@@ -36,13 +36,10 @@
 .places-table th {
   padding: 11px 16px;
   border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
   color: var(--text-3);
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: .4px;
+  font-size: 13px;
+  font-weight: 500;
   text-align: left;
-  text-transform: uppercase;
 }
 .places-col-category { width: 160px; }
 .places-table td {
@@ -52,7 +49,7 @@
 }
 .places-table tbody tr { cursor: pointer; }
 .places-table tbody tr:hover,
-.places-table tbody tr:focus-within { background: var(--tc-50); }
+.places-table tbody tr:focus-within { background: var(--hover); }
 
 .places-name { display: flex; align-items: center; gap: 12px; }
 .places-name a {

@@ -8,7 +8,6 @@ import { fetchLastCommit } from '../api/github'
 import { API_URL } from '../api/config'
 import useResource from '../hooks/useResource'
 import { CATEGORIES, getCategory } from '../lib/categories'
-import { REQUIREMENTS } from '../lib/completeness'
 import { formatNumber, hasCoords, plural } from '../lib/format'
 import BaseMap from '../components/map/BaseMap'
 import FitBounds from '../components/map/FitBounds'
@@ -16,7 +15,7 @@ import CategoryLegend from '../components/map/CategoryLegend'
 import Card from '../components/ui/Card'
 import Icon from '../components/ui/Icon'
 import PageHeader from '../components/ui/PageHeader'
-import { EmptyState, ErrorState, Skeleton } from '../components/ui/States'
+import { ErrorState, Skeleton } from '../components/ui/States'
 import './DashboardPage.css'
 
 const STATUS_TIMEOUT_MS = 15000
@@ -40,10 +39,9 @@ function formatDate(dateStr) {
   return new Date(dateStr).toLocaleString('es-PY', { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-function Kpi({ to, icon, tone = 'brand', label, value, loading }) {
+function Kpi({ to, label, value, loading }) {
   return (
     <Link to={to} className="home-kpi ui-card">
-      <span className={`home-kpi-icon home-kpi-icon--${tone}`}><Icon name={icon} size={20} /></span>
       <span className="home-kpi-label">{label}</span>
       <span className="home-kpi-value">
         {loading ? <Skeleton height={30} width={60} /> : formatNumber(value)}
@@ -72,43 +70,6 @@ function PlacesMap({ places }) {
         </CircleMarker>
       ))}
     </BaseMap>
-  )
-}
-
-function Completeness({ places }) {
-  if (!places.length) return <EmptyState icon="pin" title="Todavía no hay lugares" />
-
-  const complete = places.filter(p => REQUIREMENTS.every(r => r.test(p))).length
-  // floor: con algo pendiente nunca debe decir 100%
-  const percent = Math.floor((complete / places.length) * 100)
-
-  return (
-    <>
-      <p className="home-complete">
-        <strong>{percent}%</strong>
-        <span>{formatNumber(complete)} de {plural(places.length, 'lugar tiene', 'lugares tienen')} todos los datos</span>
-      </p>
-
-      <ul className="home-gaps">
-        {REQUIREMENTS.map(({ key, label, test }) => {
-          const missing = places.filter(p => !test(p)).length
-          return (
-            <li key={key}>
-              <Link to={`/lugares?falta=${key}`} className="home-gap">
-                <span>{label}</span>
-                <span className="home-gap-count">
-                  {missing ? `${plural(missing, 'pendiente', 'pendientes')}` : 'Completo'}
-                  <Icon name="right" size={14} />
-                </span>
-                <span className="home-gap-track">
-                  <span style={{ width: `${((places.length - missing) / places.length) * 100}%` }} />
-                </span>
-              </Link>
-            </li>
-          )
-        })}
-      </ul>
-    </>
   )
 }
 
@@ -192,35 +153,28 @@ export default function DashboardPage() {
 
   return (
     <div className="ui-page">
-      <PageHeader title="Inicio" subtitle="El contenido de Jahapa de un vistazo" />
+      <PageHeader title="Inicio" />
 
       <div className="home-kpis">
-        <Kpi to="/lugares" icon="pin" label="Todos los lugares" value={places?.length} loading={!health} />
+        <Kpi to="/lugares" label="Todos los lugares" value={places?.length} loading={!health} />
         {CATEGORIES.map(c => (
           <Kpi
             key={c.key}
             to={`/lugares?categoria=${c.key}`}
-            icon={c.icon}
-            tone={c.key}
             label={c.label}
             value={places?.filter(p => p.category === c.key).length}
             loading={!health}
           />
         ))}
-        <Kpi to="/rutas" icon="route" label="Rutas" value={routes.data?.length} loading={routes.loading && !routes.data} />
+        <Kpi to="/rutas" label="Rutas" value={routes.data?.length} loading={routes.loading && !routes.data} />
       </div>
 
       {health?.error ? (
         <ErrorState title="No se pudieron cargar los lugares" error={health.error} onRetry={refresh} />
       ) : (
-        <div className="home-main">
-          <Card title="Lugares en el mapa" action={<CategoryLegend />}>
-            {places ? <PlacesMap places={places} /> : <Skeleton height={340} />}
-          </Card>
-          <Card title="Datos por completar" subtitle="Tocá un dato para ver qué lugares faltan">
-            {places ? <Completeness places={places} /> : <Skeleton height={340} />}
-          </Card>
-        </div>
+        <Card title="Lugares en el mapa" action={<CategoryLegend />}>
+          {places ? <PlacesMap places={places} /> : <Skeleton height={360} />}
+        </Card>
       )}
 
       <div className="home-system">

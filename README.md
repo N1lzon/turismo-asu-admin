@@ -57,10 +57,6 @@ docker run -p 80:80 jahapa-admin
 
 `VITE_API_URL` debe configurarse en tiempo de build (la app es estática una vez compilada).
 
-## Créditos
-
-Foto del login: [Panteón Nacional de los Héroes de Asunción, Paraguay](https://commons.wikimedia.org/wiki/File:Pante%C3%B3n_Nacional_de_los_H%C3%A9roes_de_Asunci%C3%B3n,_Paraguay.jpg), de Chipachyryry, vía Wikimedia Commons (CC0).
-
 ## Lint
 
 ```bash

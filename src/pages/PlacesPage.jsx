@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext'
 import { fetchPlaces } from '../api/places'
 import useResource from '../hooks/useResource'
 import { CATEGORIES } from '../lib/categories'
-import { REQUIREMENTS } from '../lib/completeness'
 import { formatNumber, normalize, plural } from '../lib/format'
 import CategoryBadge from '../components/ui/CategoryBadge'
 import Icon from '../components/ui/Icon'
@@ -36,7 +35,6 @@ export default function PlacesPage() {
     if (navigationType !== 'REPLACE') setSearch(params.get('q') ?? '')
   }
   const category = params.get('categoria') ?? 'all'
-  const missing = params.get('falta') ?? ''
   const sort = params.get('orden') ?? ''
 
   function update(changes) {
@@ -62,12 +60,8 @@ export default function PlacesPage() {
   // Todo menos la categoría, para que los contadores de los chips sean los del resto de filtros
   const matching = useMemo(() => {
     const q = normalize(search)
-    const requirement = REQUIREMENTS.find(r => r.key === missing)
-    return places.filter(p =>
-      (!q || normalize(p.name).includes(q) || normalize(p.address).includes(q)) &&
-      (!requirement || !requirement.test(p)),
-    )
-  }, [places, search, missing])
+    return places.filter(p => !q || normalize(p.name).includes(q) || normalize(p.address).includes(q))
+  }, [places, search])
 
   const filtered = useMemo(() => {
     const list = category === 'all' ? [...matching] : matching.filter(p => p.category === category)
@@ -85,7 +79,7 @@ export default function PlacesPage() {
 
   const linkState = { listSearch: location.search }
   const chips = [{ key: 'all', label: 'Todos' }, ...CATEGORIES]
-  const hasFilters = Boolean(search || missing || category !== 'all')
+  const hasFilters = Boolean(search || category !== 'all')
 
   return (
     <div className="ui-page">
@@ -108,11 +102,6 @@ export default function PlacesPage() {
             onChange={e => { setSearch(e.target.value); update({ q: e.target.value }) }}
           />
         </div>
-
-        <select className="ui-input places-select" aria-label="Datos faltantes" value={missing} onChange={e => update({ falta: e.target.value })}>
-          <option value="">Con o sin datos faltantes</option>
-          {REQUIREMENTS.map(r => <option key={r.key} value={r.key}>{r.missing}</option>)}
-        </select>
 
         <select className="ui-input places-select" aria-label="Orden" value={sort} onChange={e => update({ orden: e.target.value })}>
           <option value="">Nombre (A–Z)</option>

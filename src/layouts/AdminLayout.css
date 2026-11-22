@@ -29,23 +29,22 @@
   flex-direction: column;
   padding: 22px 14px 14px;
   overflow-y: auto;
-  background: var(--tc-900);
+  background: var(--surface);
+  border-right: 1px solid var(--line);
 }
-
-.sidebar :focus-visible { outline-color: #fff; }
 
 .sidebar-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 30px;
+  gap: 8px;
+  margin-bottom: 24px;
   padding: 0 6px;
-  color: #fff;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 650;
   text-decoration: none;
 }
-.sidebar-brand-logo { width: 42px; height: 42px; border-radius: 10px; }
-.sidebar-brand strong { display: block; font-size: 18px; letter-spacing: -.2px; }
-.sidebar-brand small { display: block; margin-top: 1px; font-size: 12px; color: var(--tc-200); }
+.sidebar-brand-logo { width: 34px; height: 34px; }
 
 /* ── Nav ─────────────────────────────────── */
 
@@ -66,19 +65,19 @@
   gap: 11px;
   padding: 11px 12px;
   border-radius: var(--r-sm);
-  color: var(--tc-100);
+  color: var(--text-2);
   font-size: 14px;
   font-weight: 550;
   line-height: 1;
   text-decoration: none;
   transition: background .12s, color .12s;
 }
-.nav-item:hover { background: rgb(255 255 255 / 9%); color: #fff; }
-.nav-item.active { background: var(--tc-500); color: #fff; }
+.nav-item:hover { background: var(--hover); color: var(--text); }
+.nav-item.active { background: var(--tc-50); color: var(--tc-700); }
 
 .sidebar-footer {
   padding-top: 12px;
-  border-top: 1px solid rgb(255 255 255 / 14%);
+  border-top: 1px solid var(--line);
 }
 
 /* ── Contenido ───────────────────────────── */

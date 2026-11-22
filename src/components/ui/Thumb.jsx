@@ -10,7 +10,7 @@ export default function Thumb({ place }) {
     return <img className="ui-thumb" src={src} alt="" loading="lazy" onError={() => setFailed(src)} />
   }
   return (
-    <span className={`ui-thumb ui-thumb--${place.category}`}>
+    <span className="ui-thumb">
       <Icon name={getCategory(place.category).icon} />
     </span>
   )

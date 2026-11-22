@@ -239,7 +239,7 @@ export default function ReportsPage() {
 
   return (
     <div className="ui-page">
-      <PageHeader title="Reportes" subtitle="Métricas de la plataforma" />
+      <PageHeader title="Reportes" />
 
       <div className="report-tabs" role="tablist" aria-label="Secciones" onKeyDown={handleKeyDown}>
         {SECTIONS.map((section, i) => (

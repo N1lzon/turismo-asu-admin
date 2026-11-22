@@ -9,37 +9,26 @@
   --tc-700: #86331C;
   --tc-900: #3B1A11;
 
-  --bg: #F8F4F1;
+  --bg: #FAFAF9;
   --surface: #FFFFFF;
-  --surface-2: #FBF8F6;
-  --text: #261B17;
-  --text-2: #55463F;
-  --text-3: #6F605A;
-  --line: #EADFD9;
-  --line-input: #94837B;
+  --surface-2: #FAFAF9;
+  --hover: #F4F4F3;
+  --muted: #EEEEEC;
+  --text: #262626;
+  --text-2: #525252;
+  --text-3: #686868;
+  --line: #E7E6E4;
+  --line-input: #908E8B;
 
   --ok: #17663A;
-  --ok-bg: #E7F5EC;
   --warn: #7A4B00;
-  --warn-bg: #FFF2D6;
+  --warn-bg: #FFF7E6;
   --bad: #B42318;
   --bad-bg: #FDECEA;
 
-  /* Colores de categoría de la app pública; los -ink son sus versiones para texto */
-  --cat-gastronomia: #E8611A;
-  --cat-gastronomia-ink: #93390A;
-  --cat-gastronomia-bg: #FDEADF;
-  --cat-lugares: #2E9E6A;
-  --cat-lugares-ink: #14603E;
-  --cat-lugares-bg: #E0F3E9;
-  --cat-hoteles: #3D7BD9;
-  --cat-hoteles-ink: #1F4E99;
-  --cat-hoteles-bg: #E4EDFB;
-
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 18px;
-  --shadow: 0 1px 2px rgb(59 26 17 / 5%), 0 4px 16px rgb(59 26 17 / 5%);
-  --shadow-lg: 0 24px 64px rgb(30 12 6 / 30%);
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --shadow-lg: 0 8px 28px rgb(0 0 0 / 12%);
   --sidebar: 232px;
 }

@@ -57,7 +57,7 @@
   text-align: left;
   cursor: pointer;
 }
-.tp-result:hover { background: var(--tc-50); }
+.tp-result:hover { background: var(--hover); }
 .tp-result-text { min-width: 0; }
 .tp-result-name { display: block; margin-bottom: 5px; font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
 .tp-result-meta { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 12px; }
