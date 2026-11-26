@@ -46,7 +46,7 @@ export default function MetricsEditPage() {
   const [trafico, setTrafico] = useState({
     sesiones_mes: 0,
     duracion_promedio_seg: 0,
-    tasa_rebote_pct: 0,
+    lugares_por_sesion: 0,
     sesiones_por_dia: '[]',
     sesiones_por_hora: '[]',
     ubicaciones: '[]',
@@ -75,7 +75,7 @@ export default function MetricsEditPage() {
         setTrafico({
           sesiones_mes: data.trafico?.sesiones_mes ?? 0,
           duracion_promedio_seg: data.trafico?.duracion_promedio_seg ?? 0,
-          tasa_rebote_pct: data.trafico?.tasa_rebote_pct ?? 0,
+          lugares_por_sesion: data.trafico?.lugares_por_sesion ?? 0,
           sesiones_por_dia: arr(data.trafico?.sesiones_por_dia),
           sesiones_por_hora: arr(data.trafico?.sesiones_por_hora),
           ubicaciones: arr(data.trafico?.ubicaciones),
@@ -127,7 +127,7 @@ export default function MetricsEditPage() {
       trafico: {
         sesiones_mes: Number(trafico.sesiones_mes),
         duracion_promedio_seg: Number(trafico.duracion_promedio_seg),
-        tasa_rebote_pct: Number(trafico.tasa_rebote_pct),
+        lugares_por_sesion: Number(trafico.lugares_por_sesion),
         sesiones_por_dia: parseArr('Sesiones por día', trafico.sesiones_por_dia),
         sesiones_por_hora: parseArr('Sesiones por hora', trafico.sesiones_por_hora),
         ubicaciones: parseArr('Ubicaciones', trafico.ubicaciones),
@@ -244,13 +244,13 @@ export default function MetricsEditPage() {
               />
             </Field>
 
-            <Field label="Tasa de rebote" hint="porcentaje float (ej: 34.7)">
+            <Field label="Lugares vistos por sesión" hint="promedio float (ej: 3.4)">
               <input
                 type="number"
                 step="0.1"
                 className="me-input"
-                value={trafico.tasa_rebote_pct}
-                onChange={e => setTrafico(s => ({ ...s, tasa_rebote_pct: e.target.value }))}
+                value={trafico.lugares_por_sesion}
+                onChange={e => setTrafico(s => ({ ...s, lugares_por_sesion: e.target.value }))}
               />
             </Field>
 

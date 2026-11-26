@@ -72,11 +72,7 @@ function Traffic({ trafico = {} }) {
       <div className="report-stats">
         <Stat label="Sesiones este mes" value={formatNumber(trafico.sesiones_mes)} />
         <Stat label="Duración promedio" value={formatDuration(trafico.duracion_promedio_seg)} sub="por sesión" />
-        <Stat
-          label="Tasa de rebote"
-          value={withUnit(trafico.tasa_rebote_pct, '%')}
-          tone={trafico.tasa_rebote_pct > 50 ? 'warn' : undefined}
-        />
+        <Stat label="Lugares vistos por sesión" value={formatNumber(trafico.lugares_por_sesion)} sub="en promedio" />
       </div>
 
       <Card title="Mapa de ubicaciones de usuarios" subtitle="Asunción · intensidad por zona geográfica">
