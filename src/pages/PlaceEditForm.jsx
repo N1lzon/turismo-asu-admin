@@ -17,7 +17,7 @@ import Icon from '../components/ui/Icon'
 import { ErrorState, LoadingPage } from '../components/ui/States'
 import PlacePhotos from './PlacePhotos'
 import '../components/editor/Editor.css'
-import './PlaceEditPage.css'
+import './PlaceEditForm.css'
 
 function PlaceEditor({ initial, renderHeader, onDeleted, onSaved, onDirtyChange }) {
   const { token } = useAuth()

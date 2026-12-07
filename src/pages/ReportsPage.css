@@ -82,8 +82,8 @@
 }
 .report-ranking li:last-child { border-bottom: 0; }
 .report-rank { width: 22px; flex-shrink: 0; color: var(--text-3); }
-.report-ranking a { flex: 1; min-width: 0; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
-.report-ranking a:hover { color: var(--tc-500); text-decoration: underline; }
+.report-rank-name { flex: 1; min-width: 0; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+.report-rank-name:hover { color: var(--tc-500); text-decoration: underline; }
 .report-rank-value { min-width: 48px; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
 
 /* ── Gráfico ─────────────────────────────── */

@@ -74,6 +74,17 @@
 .ui-btn--sm { min-height: 32px; padding: 5px 10px; font-size: 13px; }
 .ui-btn:disabled { background: var(--muted); color: #5C5C5C; border-color: transparent; cursor: not-allowed; }
 
+/* Botón con aspecto de texto, para nombres que abren algo */
+.ui-link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .ui-icon-btn {
   display: inline-grid;
   place-items: center;

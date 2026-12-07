@@ -1,5 +1,5 @@
-import { useCallback } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useCallback, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { CircleMarker, Popup } from 'react-leaflet'
 import { useAuth } from '../context/AuthContext'
 import { fetchMetrics } from '../api/metrics'
@@ -13,6 +13,7 @@ import Card from '../components/ui/Card'
 import CategoryBadge from '../components/ui/CategoryBadge'
 import PageHeader from '../components/ui/PageHeader'
 import { EmptyState, ErrorState, LoadingPage } from '../components/ui/States'
+import PlaceEditModal from './PlaceEditModal'
 import './ReportsPage.css'
 
 const asArray = value => (Array.isArray(value) ? value : [])
@@ -100,7 +101,7 @@ function Traffic({ trafico = {} }) {
   )
 }
 
-function MostReviewed({ places }) {
+function MostReviewed({ places, onOpenPlace }) {
   if (!places) return <EmptyState icon="alert" title="No se pudo cargar la lista de lugares" />
 
   const top = places
@@ -114,7 +115,7 @@ function MostReviewed({ places }) {
       {top.map((place, i) => (
         <li key={place.id}>
           <span className="report-rank">{i + 1}</span>
-          <Link to={`/lugares/${place.id}`}>{place.name}</Link>
+          <button type="button" className="ui-link-btn report-rank-name" onClick={() => onOpenPlace(place.id)}>{place.name}</button>
           <CategoryBadge category={place.category} />
           <span className="report-rank-value">{formatNumber(place.total_ratings)}</span>
         </li>
@@ -123,7 +124,7 @@ function MostReviewed({ places }) {
   )
 }
 
-function Places({ lugares = {}, places }) {
+function Places({ lugares = {}, places, onOpenPlace }) {
   const counts = lugares.por_categoria ?? {}
   const keys = new Set([...CATEGORIES.map(c => c.key), ...Object.keys(counts)])
   const categories = [...keys]
@@ -142,7 +143,7 @@ function Places({ lugares = {}, places }) {
 
       <div className="report-columns">
         <Card title="Top 10 por valoraciones" subtitle="Según la cantidad de valoraciones de cada lugar">
-          <MostReviewed places={places} />
+          <MostReviewed places={places} onOpenPlace={onOpenPlace} />
         </Card>
         <div className="report-stack">
           <Card title="Distribución por categoría">
@@ -204,6 +205,7 @@ const SECTIONS = [
 export default function ReportsPage() {
   const { token } = useAuth()
   const [params, setParams] = useSearchParams()
+  const [editingId, setEditingId] = useState(null)
   const { data, error, reload } = useResource(useCallback(async () => {
     const [metrics, places] = await Promise.all([fetchMetrics(token), fetchPlaces(token).catch(() => null)])
     return { metrics: metrics ?? {}, places }
@@ -256,8 +258,18 @@ export default function ReportsPage() {
       </div>
 
       <div id="report-panel" className="report-panel" role="tabpanel" aria-labelledby={`report-tab-${key}`}>
-        <Component {...data.metrics} places={data.places} />
+        <Component {...data.metrics} places={data.places} onOpenPlace={setEditingId} />
       </div>
+
+      {editingId != null && (
+        <PlaceEditModal
+          key={editingId}
+          id={editingId}
+          onClose={() => setEditingId(null)}
+          onSaved={reload}
+          onDeleted={reload}
+        />
+      )}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CircleMarker, Popup } from 'react-leaflet'
 import { useAuth } from '../context/AuthContext'
@@ -16,6 +16,7 @@ import Card from '../components/ui/Card'
 import Icon from '../components/ui/Icon'
 import PageHeader from '../components/ui/PageHeader'
 import { ErrorState, Skeleton } from '../components/ui/States'
+import PlaceEditModal from './PlaceEditModal'
 import './DashboardPage.css'
 
 const STATUS_TIMEOUT_MS = 15000
@@ -50,7 +51,7 @@ function Kpi({ to, label, value, loading }) {
   )
 }
 
-function PlacesMap({ places }) {
+function PlacesMap({ places, onOpen }) {
   const located = useMemo(() => places.filter(hasCoords), [places])
   const points = useMemo(() => located.map(p => [p.lat, p.lng]), [located])
 
@@ -65,7 +66,7 @@ function PlacesMap({ places }) {
           pathOptions={{ color: '#fff', weight: 1.5, fillColor: getCategory(p.category).color, fillOpacity: 0.95 }}
         >
           <Popup>
-            <Link to={`/lugares/${p.id}`}>{p.name}</Link>
+            <button type="button" className="ui-link-btn home-popup-link" onClick={() => onOpen(p.id)}>{p.name}</button>
           </Popup>
         </CircleMarker>
       ))}
@@ -145,6 +146,7 @@ export default function DashboardPage() {
   const routes = useResource(useCallback(() => fetchRoutes(token), [token]))
 
   const places = health?.places
+  const [editingId, setEditingId] = useState(null)
 
   function refresh() {
     reload()
@@ -173,7 +175,7 @@ export default function DashboardPage() {
         <ErrorState title="No se pudieron cargar los lugares" error={health.error} onRetry={refresh} />
       ) : (
         <Card title="Lugares en el mapa" action={<CategoryLegend />}>
-          {places ? <PlacesMap places={places} /> : <Skeleton height={360} />}
+          {places ? <PlacesMap places={places} onOpen={setEditingId} /> : <Skeleton height={360} />}
         </Card>
       )}
 
@@ -187,6 +189,16 @@ export default function DashboardPage() {
           </ul>
         </Card>
       </div>
+
+      {editingId != null && (
+        <PlaceEditModal
+          key={editingId}
+          id={editingId}
+          onClose={() => setEditingId(null)}
+          onSaved={reload}
+          onDeleted={reload}
+        />
+      )}
     </div>
   )
 }

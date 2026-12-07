@@ -52,14 +52,14 @@
 .places-table tbody tr:focus-within { background: var(--hover); }
 
 .places-name { display: flex; align-items: center; gap: 12px; }
-.places-name a {
+.places-name .ui-link-btn {
   min-width: 0;
   color: var(--text);
   font-weight: 600;
   overflow-wrap: anywhere;
   text-decoration: none;
 }
-.places-name a:hover { color: var(--tc-500); }
+.places-name .ui-link-btn:hover { color: var(--tc-500); }
 .places-address {
   overflow: hidden;
   color: var(--text-3);

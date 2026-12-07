@@ -77,3 +77,6 @@
   white-space: nowrap;
 }
 .home-commit > a:hover { text-decoration: underline; }
+
+.home-popup-link { color: var(--tc-500); font-weight: 600; }
+.home-popup-link:hover { text-decoration: underline; }

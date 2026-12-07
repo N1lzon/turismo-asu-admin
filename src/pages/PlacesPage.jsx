@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { fetchPlaces } from '../api/places'
 import useResource from '../hooks/useResource'
@@ -11,6 +11,7 @@ import PageHeader from '../components/ui/PageHeader'
 import Pagination from '../components/ui/Pagination'
 import Thumb from '../components/ui/Thumb'
 import { EmptyState, ErrorState, LoadingPage } from '../components/ui/States'
+import PlaceEditModal from './PlaceEditModal'
 import './PlacesPage.css'
 
 const PAGE_SIZE = 25
@@ -18,11 +19,11 @@ const NO_PLACES = []
 
 export default function PlacesPage() {
   const { token } = useAuth()
-  const navigate = useNavigate()
   const location = useLocation()
   const navigationType = useNavigationType()
   const { data, error, reload } = useResource(useCallback(() => fetchPlaces(token), [token]))
   const places = data ?? NO_PLACES
+  const [editingId, setEditingId] = useState(null)
 
   // Los filtros viven en la URL para poder volver a la misma vista
   const [params, setParams] = useSearchParams()
@@ -77,7 +78,6 @@ export default function PlacesPage() {
   if (error) return <ErrorState title="No se pudieron cargar los lugares" error={error} onRetry={reload} />
   if (!data) return <LoadingPage label="Cargando lugares…" />
 
-  const linkState = { listSearch: location.search }
   const chips = [{ key: 'all', label: 'Todos' }, ...CATEGORIES]
   const hasFilters = Boolean(search || category !== 'all')
 
@@ -149,17 +149,11 @@ export default function PlacesPage() {
               </thead>
               <tbody>
                 {visible.map(place => (
-                  <tr
-                    key={place.id}
-                    onClick={e => {
-                      // El enlace se encarga solo (y permite Ctrl+clic)
-                      if (!e.target.closest('a')) navigate(`/lugares/${place.id}`, { state: linkState })
-                    }}
-                  >
+                  <tr key={place.id} onClick={() => setEditingId(place.id)}>
                     <td>
                       <div className="places-name">
                         <Thumb place={place} />
-                        <Link to={`/lugares/${place.id}`} state={linkState}>{place.name}</Link>
+                        <button type="button" className="ui-link-btn">{place.name}</button>
                       </div>
                     </td>
                     <td><CategoryBadge category={place.category} /></td>
@@ -172,6 +166,16 @@ export default function PlacesPage() {
           </>
         )}
       </div>
+
+      {editingId != null && (
+        <PlaceEditModal
+          key={editingId}
+          id={editingId}
+          onClose={() => setEditingId(null)}
+          onSaved={reload}
+          onDeleted={reload}
+        />
+      )}
     </div>
   )
 }
