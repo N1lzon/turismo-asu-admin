@@ -66,3 +66,29 @@
   cursor: pointer;
 }
 .photos-empty:hover:not(:disabled) { background: var(--hover); }
+
+/* ── Horario ─────────────────────────────── */
+
+.hours { display: flex; flex-direction: column; gap: 12px; }
+.hours .ui-notice { margin: 0; }
+.hours-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.hours-row {
+  display: grid;
+  grid-template-columns: 84px 120px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+}
+.hours-day { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.hours-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.hours-detail .ui-input[type='time'] { width: 112px; }
+.hours-sep, .hours-note { font-size: 13px; color: var(--text-3); }
+.hours-raw {
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--warn);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hours-error { grid-column: 3; }
+.hours-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hours-foot .ui-btn { margin-left: -10px; }

@@ -5,6 +5,7 @@ import { fetchPlaces } from '../api/places'
 import useResource from '../hooks/useResource'
 import { CATEGORIES } from '../lib/categories'
 import { formatNumber, normalize, plural } from '../lib/format'
+import { HOURS_FILTERS, hoursState } from '../lib/openingHours'
 import CategoryBadge from '../components/ui/CategoryBadge'
 import Icon from '../components/ui/Icon'
 import PageHeader from '../components/ui/PageHeader'
@@ -37,6 +38,8 @@ export default function PlacesPage() {
   }
   const category = params.get('categoria') ?? 'all'
   const sort = params.get('orden') ?? ''
+  const hoursParam = params.get('horario')
+  const hours = HOURS_FILTERS.some(f => f.key === hoursParam) ? hoursParam : 'all'
 
   function update(changes) {
     const next = new URLSearchParams(params)
@@ -58,11 +61,29 @@ export default function PlacesPage() {
     window.scrollTo({ top: 0 })
   }
 
-  // Todo menos la categoría, para que los contadores de los chips sean los del resto de filtros
-  const matching = useMemo(() => {
+  const hoursOf = useMemo(() => new Map(places.map(p => [p.id, hoursState(p.opening_hours)])), [places])
+
+  const searched = useMemo(() => {
     const q = normalize(search)
     return places.filter(p => !q || normalize(p.name).includes(q) || normalize(p.address).includes(q))
   }, [places, search])
+
+  // Cada contador cuenta con el resto de los filtros aplicados: los chips sin la categoría
+  // y las opciones del horario sin el horario
+  const matching = useMemo(
+    () => (hours === 'all' ? searched : searched.filter(p => hoursOf.get(p.id) === hours)),
+    [searched, hours, hoursOf],
+  )
+  const hoursCounts = useMemo(() => {
+    const counts = { all: 0 }
+    for (const p of searched) {
+      if (category !== 'all' && p.category !== category) continue
+      const state = hoursOf.get(p.id)
+      counts.all++
+      counts[state] = (counts[state] ?? 0) + 1
+    }
+    return counts
+  }, [searched, category, hoursOf])
 
   const filtered = useMemo(() => {
     const list = category === 'all' ? [...matching] : matching.filter(p => p.category === category)
@@ -79,7 +100,7 @@ export default function PlacesPage() {
   if (!data) return <LoadingPage label="Cargando lugares…" />
 
   const chips = [{ key: 'all', label: 'Todos' }, ...CATEGORIES]
-  const hasFilters = Boolean(search || category !== 'all')
+  const hasFilters = Boolean(search || category !== 'all' || hours !== 'all')
 
   return (
     <div className="ui-page">
@@ -102,6 +123,18 @@ export default function PlacesPage() {
             onChange={e => { setSearch(e.target.value); update({ q: e.target.value }) }}
           />
         </div>
+
+        <select
+          className="ui-input places-select"
+          aria-label="Filtrar por horario"
+          value={hours}
+          onChange={e => update({ horario: e.target.value === 'all' ? '' : e.target.value })}
+        >
+          <option value="all">Horario: todos ({formatNumber(hoursCounts.all)})</option>
+          {HOURS_FILTERS.map(({ key, label }) => (
+            <option key={key} value={key}>{label} ({formatNumber(hoursCounts[key] ?? 0)})</option>
+          ))}
+        </select>
 
         <select className="ui-input places-select" aria-label="Orden" value={sort} onChange={e => update({ orden: e.target.value })}>
           <option value="">Nombre (A–Z)</option>

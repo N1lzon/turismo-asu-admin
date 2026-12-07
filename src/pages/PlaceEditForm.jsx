@@ -6,7 +6,7 @@ import useEditForm from '../hooks/useEditForm'
 import useResource from '../hooks/useResource'
 import { CATEGORIES } from '../lib/categories'
 import { hasCoords } from '../lib/format'
-import { PLACE_LABELS, samePlaceValue, toPlaceForm, toPlacePatch, validatePlace } from '../lib/placeForm'
+import { PLACE_LABELS, readHours, samePlaceValue, writeHours, toPlaceForm, toPlacePatch, validatePlace } from '../lib/placeForm'
 import EditorNotices from '../components/editor/EditorNotices'
 import SaveBar from '../components/editor/SaveBar'
 import UnsavedGuard from '../components/UnsavedGuard'
@@ -15,6 +15,7 @@ import Card from '../components/ui/Card'
 import Field from '../components/ui/Field'
 import Icon from '../components/ui/Icon'
 import { ErrorState, LoadingPage } from '../components/ui/States'
+import PlaceHoursEditor from './PlaceHoursEditor'
 import PlacePhotos from './PlacePhotos'
 import '../components/editor/Editor.css'
 import './PlaceEditForm.css'
@@ -126,6 +127,16 @@ function PlaceEditor({ initial, renderHeader, onDeleted, onSaved, onDirtyChange 
                     {input('total_ratings', { type: 'number', step: '1', min: '0', placeholder: '0' })}
                   </Field>
                 </div>
+              </fieldset>
+            </Card>
+
+            <Card title="Horario" subtitle="Lo que la app muestra para cada día">
+              <fieldset className="ui-fieldset" disabled={saving}>
+                <PlaceHoursEditor
+                  rows={readHours(form.opening_hours)}
+                  error={errors.opening_hours}
+                  onChange={rows => set({ opening_hours: writeHours(rows) })}
+                />
               </fieldset>
             </Card>
 

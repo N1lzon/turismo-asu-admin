@@ -1,3 +1,5 @@
+import { fromHoursRows, toHoursRows, validateHoursRows } from './openingHours'
+
 export const PLACE_LABELS = {
   name: 'Nombre',
   category: 'Categoría',
@@ -8,14 +10,22 @@ export const PLACE_LABELS = {
   lng: 'Longitud',
   rating: 'Calificación',
   total_ratings: 'Cantidad de valoraciones',
+  opening_hours: 'Horario',
 }
 
 const TEXT = ['name', 'category', 'address', 'phone', 'website']
 const NUMBERS = ['lat', 'lng', 'rating', 'total_ratings']
 
+// El horario va como texto JSON de los días del editor: así se compara igual que los demás campos
+export const readHours = value => JSON.parse(value)
+export const writeHours = rows => JSON.stringify(rows)
+
 export function toPlaceForm(place) {
   return Object.fromEntries(
-    Object.keys(PLACE_LABELS).map(key => [key, place[key] == null ? '' : String(place[key])]),
+    Object.keys(PLACE_LABELS).map(key => {
+      if (key === 'opening_hours') return [key, writeHours(toHoursRows(place.opening_hours))]
+      return [key, place[key] == null ? '' : String(place[key])]
+    }),
   )
 }
 
@@ -49,6 +59,17 @@ export function validatePlace(form, changed) {
     else if (!/^\d+$/.test(form.total_ratings)) errors.total_ratings = 'Tiene que ser un entero positivo'
   }
 
+  if (has('opening_hours')) {
+    const rows = readHours(form.opening_hours)
+    const days = validateHoursRows(rows)
+    if (Object.keys(days).length) {
+      errors.opening_hours = { days }
+    } else if (rows.every(row => !row.mode)) {
+      // Un null se descarta y {} la app lo toma como horario cargado sin datos
+      errors.opening_hours = { message: 'El servidor no permite borrar el horario. Marcá los días como “Cerrado” o descartá el cambio.' }
+    }
+  }
+
   return errors
 }
 
@@ -56,7 +77,8 @@ export function toPlacePatch(form, changed) {
   const body = {}
   for (const key of changed) {
     // '' y no null: es la única forma de vaciar un texto en este backend
-    if (TEXT.includes(key)) body[key] = form[key].trim()
+    if (key === 'opening_hours') body[key] = fromHoursRows(readHours(form[key]))
+    else if (TEXT.includes(key)) body[key] = form[key].trim()
     else body[key] = Number(form[key])
   }
   // El backend ignora una coordenada suelta
@@ -68,5 +90,9 @@ export function toPlacePatch(form, changed) {
 }
 
 export function samePlaceValue(key, sent, saved) {
+  // Las filas guardan datos del editor (como el texto original) que no se envían
+  if (key === 'opening_hours') {
+    return JSON.stringify(fromHoursRows(readHours(sent))) === JSON.stringify(fromHoursRows(readHours(saved)))
+  }
   return NUMBERS.includes(key) && sent !== '' && saved !== '' && Math.abs(Number(sent) - Number(saved)) < 1e-6
 }
